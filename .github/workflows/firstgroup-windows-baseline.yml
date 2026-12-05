@@ -1,0 +1,74 @@
+# Copyright 2026 FirstGroup contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: FirstGroup Windows Baseline
+
+on:
+  push:
+    branches:
+      - firstgroup/integration
+    paths:
+      - '.github/workflows/firstgroup-windows-baseline.yml'
+      - 'app/**'
+      - 'ts/**'
+      - 'packages/**'
+      - 'build/**'
+      - 'config/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'rolldown.config.ts'
+      - 'stylesheets/**'
+      - 'protos/**'
+      - 'scripts/**'
+      - '.github/actions/setup/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firstgroup-windows-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-baseline:
+    name: Windows x64 baseline build
+    runs-on: windows-2025-8-cores
+    timeout-minutes: 60
+    steps:
+      - name: Checkout pinned integration branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: firstgroup/integration
+          fetch-depth: 1
+
+      - name: Set up Signal build environment
+        uses: ./.github/actions/setup
+        with:
+          cache-electron-builder: true
+          install-electron: true
+
+      - name: Prepare beta build metadata
+        run: pnpm run prepare-beta-build
+
+      - name: Generate production assets
+        run: pnpm run generate
+
+      - name: Generate preload cache
+        run: pnpm run build:preload-cache
+        env:
+          ARTIFACTS_DIR: artifacts/win
+
+      - name: Build unsigned Windows application directory
+        run: pnpm run build:release --win dir --publish=never
+        env:
+          DISABLE_INSPECT_FUSE: on
+
+      - name: Upload Windows baseline
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: signal-upstream-windows-baseline-${{ github.sha }}
+          path: release/win-unpacked/
+          if-no-files-found: error
+          retention-days: 14
