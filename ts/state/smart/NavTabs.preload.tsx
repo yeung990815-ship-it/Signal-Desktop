@@ -29,6 +29,7 @@ export type SmartNavTabsProps = Readonly<{
   onToggleNavTabsCollapse: (navTabsCollapsed: boolean) => void;
   renderCallsTab: () => ReactNode;
   renderChatsTab: () => ReactNode;
+  renderFirstGroupTab: () => ReactNode;
   renderStoriesTab: () => ReactNode;
   renderSettingsTab: () => ReactNode;
 }>;
@@ -38,6 +39,7 @@ export const SmartNavTabs = memo(function SmartNavTabs({
   onToggleNavTabsCollapse,
   renderCallsTab,
   renderChatsTab,
+  renderFirstGroupTab,
   renderStoriesTab,
   renderSettingsTab,
 }: SmartNavTabsProps): JSX.Element {
@@ -75,6 +77,7 @@ export const SmartNavTabs = memo(function SmartNavTabs({
       onToggleNavTabsCollapse={onToggleNavTabsCollapse}
       renderCallsTab={renderCallsTab}
       renderChatsTab={renderChatsTab}
+      renderFirstGroupTab={renderFirstGroupTab}
       renderStoriesTab={renderStoriesTab}
       renderSettingsTab={renderSettingsTab}
       selectedNavTab={selectedNavTab}
