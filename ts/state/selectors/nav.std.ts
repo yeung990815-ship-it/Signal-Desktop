@@ -22,6 +22,17 @@ export const getSelectedLocation = createSelector(getNav, nav => {
   return nav.selectedLocation;
 });
 
+export const getLastChatTabConversationId = createSelector(
+  getNav,
+  nav => {
+    const location = nav.lastChatTabLocation;
+    if (location?.tab !== NavTab.Chats) {
+      return undefined;
+    }
+    return location.details.conversationId;
+  }
+);
+
 export const getSelectedConversationId = createSelector(
   getSelectedLocation,
   (selectedLocation: Location): string | undefined => {
