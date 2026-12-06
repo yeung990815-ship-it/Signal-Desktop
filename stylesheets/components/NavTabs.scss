@@ -145,6 +145,10 @@ $NavTabs__ProfileAvatar__size: 28px;
   }
 }
 
+.NavTabs__ItemIcon--FirstGroup {
+  @include NavTabs__Icon('../images/icons/v3/folder/folder.svg');
+}
+
 .NavTabs__ItemIcon--Chats {
   @include NavTabs__Icon('../images/icons/v3/chat/chat.svg');
   .NavTabs__Item:active &,
@@ -177,6 +181,7 @@ $NavTabs__ProfileAvatar__size: 28px;
   display: grid;
   grid-template-rows:
     [Chats] auto
+    [FirstGroup] auto
     [Calls] auto
     [Stories] auto
     1fr
@@ -188,6 +193,9 @@ $NavTabs__ProfileAvatar__size: 28px;
 
 .NavTabs__Item--Chats {
   grid-row: Chats;
+}
+.NavTabs__Item--FirstGroup {
+  grid-row: FirstGroup;
 }
 .NavTabs__Item--Calls {
   grid-row: Calls;
