@@ -34,8 +34,8 @@ concurrency:
 jobs:
   windows-baseline:
     name: Windows x64 baseline build
-    runs-on: windows-2025-8-cores
-    timeout-minutes: 60
+    runs-on: windows-latest
+    timeout-minutes: 90
     steps:
       - name: Checkout pinned integration branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
