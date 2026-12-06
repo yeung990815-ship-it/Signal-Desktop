@@ -16,13 +16,15 @@
   max-width: 760px;
 
   h1 {
-    margin-block: 0 8px; margin-inline: 0;
+    margin-block: 0 8px;
+    margin-inline: 0;
     font-size: 24px;
     font-weight: 600;
   }
 
   p {
-    margin-block: 0; margin-inline: 0;
+    margin-block: 0;
+    margin-inline: 0;
     color: var(--color-text-secondary);
     line-height: 1.5;
   }
@@ -63,7 +65,8 @@
 .FirstGroupWorkspace > button {
   align-self: flex-start;
   min-height: 36px;
-  padding-block: 8px; padding-inline: 16px;
+  padding-block: 8px;
+  padding-inline: 16px;
   border: 0;
   border-radius: 8px;
   background: var(--color-accent);
