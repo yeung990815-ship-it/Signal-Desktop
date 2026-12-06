@@ -286,8 +286,8 @@ export function NavTabs({
             i18n={i18n}
             id={NavTab.FirstGroup}
             label="FirstGroup"
-            iconClassName="NavTabs__ItemIcon--Settings"
-            navTabClassName="NavTabs__Item--Settings"
+            iconClassName="NavTabs__ItemIcon--FirstGroup"
+            navTabClassName="NavTabs__Item--FirstGroup"
             unreadCount={0}
           />
           <NavTabsItem
