@@ -60,6 +60,11 @@ jobs:
         env:
           ARTIFACTS_DIR: artifacts/win
 
+      - name: Disable upstream publisher signing for unsigned baseline
+        shell: bash
+        run: |
+          node -e "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); delete p.build.win.signtoolOptions.certificateSha1; delete p.build.win.signtoolOptions.certificateSubjectName; delete p.build.win.signtoolOptions.publisherName; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n');"
+
       - name: Build unsigned Windows application directory
         run: pnpm run build:release --win dir --publish=never
         env:
