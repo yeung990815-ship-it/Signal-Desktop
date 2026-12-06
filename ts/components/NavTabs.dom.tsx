@@ -196,6 +196,7 @@ export type NavTabsProps = Readonly<{
   onToggleNavTabsCollapse: (collapsed: boolean) => void;
   renderCallsTab: () => ReactNode;
   renderChatsTab: () => ReactNode;
+  renderFirstGroupTab: () => ReactNode;
   renderStoriesTab: () => ReactNode;
   renderSettingsTab: () => ReactNode;
   selectedNavTab: NavTab;
@@ -215,6 +216,7 @@ export function NavTabs({
   onToggleNavTabsCollapse,
   renderCallsTab,
   renderChatsTab,
+  renderFirstGroupTab,
   renderStoriesTab,
   renderSettingsTab,
   selectedNavTab,
@@ -282,6 +284,14 @@ export function NavTabs({
           />
           <NavTabsItem
             i18n={i18n}
+            id={NavTab.FirstGroup}
+            label="FirstGroup"
+            iconClassName="NavTabs__ItemIcon--Settings"
+            navTabClassName="NavTabs__Item--Settings"
+            unreadCount={0}
+          />
+          <NavTabsItem
+            i18n={i18n}
             id={NavTab.Calls}
             label={i18n('icu:NavTabs__ItemLabel--Calls')}
             iconClassName="NavTabs__ItemIcon--Calls"
@@ -312,6 +322,9 @@ export function NavTabs({
       </nav>
       <TabPanel id={NavTab.Chats} className="NavTabs__TabPanel">
         {renderChatsTab}
+      </TabPanel>
+      <TabPanel id={NavTab.FirstGroup} className="NavTabs__TabPanel">
+        {renderFirstGroupTab}
       </TabPanel>
       <TabPanel id={NavTab.Calls} className="NavTabs__TabPanel">
         {renderCallsTab}
