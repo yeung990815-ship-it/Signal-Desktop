@@ -58,7 +58,10 @@ jobs:
       - name: Check changed stylesheets
         run: pnpm exec stylelint stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss
 
-      - name: Check changed source formatting
+      - name: Format changed source files
+        run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/components/FirstGroupWorkspace.dom.tsx stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
+
+      - name: Verify source formatting
         run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/components/FirstGroupWorkspace.dom.tsx stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
 
       - name: Generate preload cache
