@@ -14,14 +14,14 @@ import { useItemsActions } from '../ducks/items.preload.ts';
 import { getNavTabsCollapsed } from '../selectors/items.dom.ts';
 import { SmartChatsTab } from './ChatsTab.preload.tsx';
 import { SmartPreferences } from './Preferences.preload.tsx';
-import { FirstGroupWorkspace } from '../../components/FirstGroupWorkspace.dom.tsx';
+import { SmartFirstGroupWorkspace } from './FirstGroupWorkspace.preload.tsx';
 
 function renderChatsTab() {
   return <SmartChatsTab />;
 }
 
 function renderFirstGroupTab() {
-  return <FirstGroupWorkspace />;
+  return <SmartFirstGroupWorkspace />;
 }
 
 function renderCallsTab() {
