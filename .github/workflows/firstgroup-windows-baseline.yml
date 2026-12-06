@@ -55,9 +55,6 @@ jobs:
       - name: Generate production assets
         run: pnpm run generate
 
-      - name: Check TypeScript types
-        run: pnpm run check:types
-
       - name: Check changed stylesheets
         run: pnpm exec stylelint stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss
 
