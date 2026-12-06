@@ -75,3 +75,32 @@
   color: var(--color-white);
   cursor: pointer;
 }
+
+.FirstGroupWorkspace__mediaTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button {
+    min-height: 36px;
+    padding-block: 8px;
+    padding-inline: 14px;
+    border: 1px solid var(--color-borders);
+    border-radius: 8px;
+    background: var(--color-background-secondary);
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+.FirstGroupWorkspace__media {
+  display: flex;
+  flex: 1;
+  min-height: 240px;
+  min-width: 0;
+}
