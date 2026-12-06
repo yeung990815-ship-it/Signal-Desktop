@@ -11,6 +11,7 @@ export type PropsType = {
   onToggleNavTabsCollapse: (navTabsCollapsed: boolean) => unknown;
   renderCallsTab: () => JSX.Element;
   renderChatsTab: () => JSX.Element;
+  renderFirstGroupTab: () => JSX.Element;
   renderCustomizingPreferredReactionsModal: () => JSX.Element;
   renderNavTabs: (props: SmartNavTabsProps) => JSX.Element;
   renderStoriesTab: () => JSX.Element;
@@ -23,6 +24,7 @@ export function Inbox({
   onToggleNavTabsCollapse,
   renderCallsTab,
   renderChatsTab,
+  renderFirstGroupTab,
   renderCustomizingPreferredReactionsModal,
   renderNavTabs,
   renderStoriesTab,
@@ -40,6 +42,7 @@ export function Inbox({
           navTabsCollapsed,
           onToggleNavTabsCollapse,
           renderChatsTab,
+          renderFirstGroupTab,
           renderCallsTab,
           renderStoriesTab,
           renderSettingsTab,
