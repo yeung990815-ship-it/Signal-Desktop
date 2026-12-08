@@ -40,6 +40,14 @@ import type * as sqlChannels from './sql/channels.sandbox.ts';
 import type { Unsubscribe } from './services/expiring/createExpiringEntityCleanupService.std.ts';
 import type { MenuOptionsType } from './types/menu.std.ts';
 
+export type FirstGroupTranslationProgressType = Readonly<{
+  requestId: string;
+  phase: 'waiting' | 'downloading' | 'verifying' | 'loading' | 'translating';
+  percent?: number;
+  downloadedBytes?: number;
+  totalBytes?: number;
+}>;
+
 export type IPCType = {
   addSetupMenuItems: () => void;
   clearAllWindowsNotifications: () => Promise<void>;
@@ -153,7 +161,10 @@ export type IPCType = {
   setIsCallActive: (isCallActive: boolean) => void;
   getOptionalResourceData: (name: string) => Promise<Uint8Array<ArrayBuffer>>;
   getFreeDiskSpace: () => Promise<number>;
-  translateMessage: (text: string) => Promise<string>;
+  translateMessage: (text: string, requestId: string) => Promise<string>;
+  onTranslationProgress: (
+    listener: (progress: FirstGroupTranslationProgressType) => void
+  ) => Unsubscribe;
   preferencesChanged: () => void;
   bounceAppIconStart: (isCritical?: boolean) => void;
   bounceAppIconStop: () => void;
