@@ -71,3 +71,42 @@
     @include mixins.font-body-2-medium;
   }
 }
+
+.module-message__firstgroup-translation {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid variables.$color-gray-45;
+  font-size: 12px;
+  line-height: 1.45;
+
+  @include mixins.dark-theme {
+    border-top-color: variables.$color-gray-60;
+  }
+
+  &-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  &-error {
+    color: variables.$color-accent-red;
+  }
+
+  &-button {
+    @include mixins.button-reset;
+    & {
+      margin-top: 4px;
+      color: variables.$color-ultramarine;
+      font-weight: 600;
+    }
+
+    &:disabled {
+      cursor: wait;
+      opacity: 0.65;
+    }
+
+    &:focus-visible {
+      @include mixins.axo-focus-ring;
+    }
+  }
+}
