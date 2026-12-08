@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useSelector } from 'react-redux';
-import { SmartAllMedia } from '../state/smart/AllMedia.preload.tsx';
-import { useMediaGalleryActions } from '../state/ducks/mediaGallery.preload.ts';
-import { getLastChatTabConversationId } from '../state/selectors/nav.std.ts';
+import { SmartAllMedia } from './AllMedia.preload.tsx';
+import { useMediaGalleryActions } from '../ducks/mediaGallery.preload.ts';
+import { getLastChatTabConversationId } from '../selectors/nav.std.ts';
 import type { MediaTabType } from '../types/MediaItem.std.ts';
 
 const TABS: ReadonlyArray<{ id: MediaTabType; label: string }> = [
