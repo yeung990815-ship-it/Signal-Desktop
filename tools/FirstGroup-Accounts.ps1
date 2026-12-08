@@ -9,7 +9,7 @@ Add-Type -AssemblyName System.Drawing
 $exe = Join-Path $PSScriptRoot 'FirstGroup-Signal.exe'
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
   [System.Windows.Forms.MessageBox]::Show(
-    "Signal.exe was not found beside this launcher. Reinstall FirstGroup Signal or place this launcher beside Signal.exe.",
+    'FirstGroup-Signal.exe was not found beside this launcher. Reinstall FirstGroup Signal.',
     'FirstGroup account launcher',
     [System.Windows.Forms.MessageBoxButtons]::OK,
     [System.Windows.Forms.MessageBoxIcon]::Error
@@ -21,7 +21,7 @@ $profilesRoot = Join-Path $env:APPDATA 'FirstGroup Signal Profiles'
 New-Item -ItemType Directory -Path $profilesRoot -Force | Out-Null
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'FirstGroup Signal · Account Manager'
+$form.Text = 'FirstGroup Signal - Account Manager'
 $form.StartPosition = 'CenterScreen'
 $form.Size = New-Object System.Drawing.Size(560, 430)
 $form.MinimumSize = New-Object System.Drawing.Size(560, 430)
@@ -39,16 +39,14 @@ $list.SelectionMode = [System.Windows.Forms.SelectionMode]::MultiExtended
 $list.HorizontalScrollbar = $true
 $form.Controls.Add($list)
 
-$refresh = {
+$refreshProfiles = {
   $list.Items.Clear()
   [void]$list.Items.Add('Default Signal account')
-  if (Test-Path -LiteralPath $profilesRoot) {
-    Get-ChildItem -LiteralPath $profilesRoot -Directory |
-      Sort-Object Name |
-      ForEach-Object { [void]$list.Items.Add($_.Name) }
-  }
+  Get-ChildItem -LiteralPath $profilesRoot -Directory |
+    Sort-Object Name |
+    ForEach-Object { [void]$list.Items.Add($_.Name) }
 }
-& $refresh
+& $refreshProfiles
 
 $add = New-Object System.Windows.Forms.Button
 $add.Text = 'Add account'
@@ -59,20 +57,24 @@ $add.Add_Click({
   $dialog.Text = 'Add Signal account profile'
   $dialog.StartPosition = 'CenterParent'
   $dialog.Size = New-Object System.Drawing.Size(390, 155)
+
   $label = New-Object System.Windows.Forms.Label
   $label.Text = 'Profile name (letters, numbers, _ or -, up to 40 characters):'
   $label.Location = New-Object System.Drawing.Point(12, 12)
   $label.Size = New-Object System.Drawing.Size(350, 24)
   $dialog.Controls.Add($label)
-  $input = New-Object System.Windows.Forms.TextBox
-  $input.Location = New-Object System.Drawing.Point(12, 40)
-  $input.Size = New-Object System.Drawing.Size(350, 24)
-  $dialog.Controls.Add($input)
+
+  $profileTextBox = New-Object System.Windows.Forms.TextBox
+  $profileTextBox.Location = New-Object System.Drawing.Point(12, 40)
+  $profileTextBox.Size = New-Object System.Drawing.Size(350, 24)
+  $dialog.Controls.Add($profileTextBox)
+
   $ok = New-Object System.Windows.Forms.Button
   $ok.Text = 'Create'
   $ok.Location = New-Object System.Drawing.Point(202, 76)
   $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
   $dialog.Controls.Add($ok)
+
   $cancel = New-Object System.Windows.Forms.Button
   $cancel.Text = 'Cancel'
   $cancel.Location = New-Object System.Drawing.Point(287, 76)
@@ -80,19 +82,23 @@ $add.Add_Click({
   $dialog.Controls.Add($cancel)
   $dialog.AcceptButton = $ok
   $dialog.CancelButton = $cancel
+
   if ($dialog.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) {
-    $name = $input.Text.Trim().ToLowerInvariant()
-    if ($name -notmatch '^[a-z0-9][a-z0-9_-]{0,39}$') {
+    $profileName = $profileTextBox.Text.Trim().ToLowerInvariant()
+    if ($profileName -notmatch '^[a-z0-9][a-z0-9_-]{0,39}$') {
       [System.Windows.Forms.MessageBox]::Show('Invalid profile name. Use 1-40 letters, numbers, underscores or hyphens; begin with a letter or number.') | Out-Null
     } else {
-      $path = Join-Path $profilesRoot $name
-      if (Test-Path -LiteralPath $path) {
+      $profilePath = Join-Path $profilesRoot $profileName
+      if (Test-Path -LiteralPath $profilePath) {
         [System.Windows.Forms.MessageBox]::Show('That profile already exists.') | Out-Null
       } else {
-        New-Item -ItemType Directory -Path $path | Out-Null
-        & $refresh
-        for ($i = 0; $i -lt $list.Items.Count; $i++) {
-          if ([string]$list.Items[$i] -eq $name) { $list.SetSelected($i, $true); break }
+        New-Item -ItemType Directory -Path $profilePath | Out-Null
+        & $refreshProfiles
+        for ($index = 0; $index -lt $list.Items.Count; $index += 1) {
+          if ([string]$list.Items[$index] -eq $profileName) {
+            $list.SetSelected($index, $true)
+            break
+          }
         }
       }
     }
@@ -110,34 +116,17 @@ $start.Add_Click({
     [System.Windows.Forms.MessageBox]::Show('Select at least one account profile first.') | Out-Null
     return
   }
+
   foreach ($selected in @($list.SelectedItems)) {
-    $profile = [string]$selected
-    if ($profile -eq 'Default Signal account') {
+    $profileName = [string]$selected
+    if ($profileName -eq 'Default Signal account') {
       Start-Process -FilePath $exe -WorkingDirectory $PSScriptRoot
       continue
     }
-    if ($profile -notmatch '^[a-z0-9][a-z0-9_-]{0,39}
-})
-$form.Controls.Add($start)
-
-$openFolder = New-Object System.Windows.Forms.Button
-$openFolder.Text = 'Open data folder'
-$openFolder.Location = New-Object System.Drawing.Point(287, 322)
-$openFolder.Size = New-Object System.Drawing.Size(125, 34)
-$openFolder.Add_Click({ Start-Process explorer.exe -ArgumentList @($profilesRoot) })
-$form.Controls.Add($openFolder)
-
-$note = New-Object System.Windows.Forms.Label
-$note.Text = 'Do not delete a profile folder to sign out. It contains that account’s encrypted Signal database and keys.'
-$note.Location = New-Object System.Drawing.Point(16, 365)
-$note.Size = New-Object System.Drawing.Size(510, 28)
-$note.ForeColor = [System.Drawing.Color]::DarkRed
-$form.Controls.Add($note)
-
-[void]$form.ShowDialog()
-$form.Dispose()
-) { continue }
-    Start-Process -FilePath $exe -ArgumentList @("--firstgroup-profile=$profile") -WorkingDirectory $PSScriptRoot
+    if ($profileName -notmatch '^[a-z0-9][a-z0-9_-]{0,39}$') {
+      continue
+    }
+    Start-Process -FilePath $exe -ArgumentList @("--firstgroup-profile=$profileName") -WorkingDirectory $PSScriptRoot
   }
 })
 $form.Controls.Add($start)
@@ -150,7 +139,7 @@ $openFolder.Add_Click({ Start-Process explorer.exe -ArgumentList @($profilesRoot
 $form.Controls.Add($openFolder)
 
 $note = New-Object System.Windows.Forms.Label
-$note.Text = 'Do not delete a profile folder to sign out. It contains that account’s encrypted Signal database and keys.'
+$note.Text = 'Do not delete a profile folder to sign out. It contains that account encrypted Signal database and keys.'
 $note.Location = New-Object System.Drawing.Point(16, 365)
 $note.Size = New-Object System.Drawing.Size(510, 28)
 $note.ForeColor = [System.Drawing.Color]::DarkRed
