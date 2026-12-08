@@ -203,7 +203,7 @@ export function TimelineMessage(props: Props): JSX.Element {
       return;
     }
 
-    const hasChinese = /[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff]/u.test(
+    const hasChinese = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(
       text
     );
     const shouldAutoTranslate =
