@@ -2,10 +2,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { app, ipcMain } from 'electron';
+import type { WebContents } from 'electron';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { open } from 'node:fs/promises';
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  readFileSync,
+} from 'node:fs';
+import {
+  mkdir,
+  open,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { createConnection } from 'node:net';
 import { cpus } from 'node:os';
@@ -16,6 +33,24 @@ const MODEL_BYTES = 2_489_909_312;
 const MODEL_SHA256 =
   '7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72';
 const MODEL_ALIAS = 'firstgroup-translategemma';
+const MODEL_URL =
+  'https://huggingface.co/42ailab/TranslateGemma-4B-GGUF/resolve/main/translategemma-4b-it-Q4_K_M.gguf?download=true';
+
+type TranslationProgress = Readonly<{
+  phase: 'waiting' | 'downloading' | 'verifying' | 'loading' | 'translating';
+  percent?: number;
+  downloadedBytes?: number;
+  totalBytes?: number;
+}>;
+
+function notifyProgress(
+  sender: WebContents | undefined,
+  progress: TranslationProgress
+): void {
+  if (sender && !sender.isDestroyed()) {
+    sender.send('firstgroup:translation-progress', progress);
+  }
+}
 
 let serverProcess: ChildProcess | undefined;
 let serverStartPromise: Promise<void> | undefined;
@@ -79,57 +114,307 @@ async function waitForHealth(timeoutMs: number): Promise<void> {
   );
 }
 
-async function verifyModelFiles(): Promise<{
-  serverExe: string;
-  modelPath: string;
-}> {
+async function verifyRuntimeFiles(): Promise<{ serverExe: string }> {
   const root = runtimeRoot();
   const serverExe = join(root, 'bin', 'llama-server.exe');
-  const modelPath = join(root, 'models', MODEL_FILE);
   const manifestPath = join(root, 'manifest.json');
 
   if (!existsSync(serverExe)) {
     throw new Error('FirstGroup local translation engine is missing from the installation.');
   }
-  if (!existsSync(modelPath)) {
-    throw new Error('TranslateGemma model is missing from the installation.');
-  }
   if (!existsSync(manifestPath)) {
     throw new Error('Local translation runtime manifest is missing.');
   }
 
-  const stat = statSync(modelPath);
-  if (stat.size !== MODEL_BYTES) {
-    throw new Error(
-      `TranslateGemma model size check failed: expected ${MODEL_BYTES}, got ${stat.size}.`
-    );
-  }
-
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
     modelSha256?: string;
+    modelBytes?: number;
+    modelUrl?: string;
     engineBuild?: string;
   };
-  if (manifest.modelSha256 !== MODEL_SHA256 || manifest.engineBuild !== 'b13075') {
+  if (
+    manifest.modelSha256 !== MODEL_SHA256 ||
+    manifest.modelBytes !== MODEL_BYTES ||
+    manifest.modelUrl !== MODEL_URL ||
+    manifest.engineBuild !== 'b13075'
+  ) {
     throw new Error('Local translation runtime manifest does not match the approved model and engine.');
   }
 
-  // The build pipeline verifies the full SHA-256 before packaging. At runtime
-  // check the GGUF header so every launch does not re-hash a 2.5 GB model.
-  const header = Buffer.alloc(4);
-  const handle = await open(modelPath, 'r');
-  try {
-    await handle.read(header, 0, 4, 0);
-  } finally {
-    await handle.close();
-  }
-  if (header.toString('ascii') !== 'GGUF') {
-    throw new Error('TranslateGemma model file is not a valid GGUF model.');
-  }
-
-  return { serverExe, modelPath };
+  return { serverExe };
 }
 
-async function startServer(): Promise<void> {
+async function sha256File(filePath: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk);
+  }
+  return hash.digest('hex');
+}
+
+async function isModelReady(modelPath: string): Promise<boolean> {
+  try {
+    const modelStat = await stat(modelPath);
+    if (modelStat.size !== MODEL_BYTES) {
+      return false;
+    }
+
+    const header = Buffer.alloc(4);
+    const handle = await open(modelPath, 'r');
+    try {
+      await handle.read(header, 0, 4, 0);
+    } finally {
+      await handle.close();
+    }
+    if (header.toString('ascii') !== 'GGUF') {
+      return false;
+    }
+
+    const markerPath = `${modelPath}.verified.json`;
+    try {
+      const marker = JSON.parse(await readFile(markerPath, 'utf8')) as {
+        sha256?: string;
+        size?: number;
+        mtimeMs?: number;
+      };
+      if (
+        marker.sha256 === MODEL_SHA256 &&
+        marker.size === MODEL_BYTES &&
+        marker.mtimeMs === modelStat.mtimeMs
+      ) {
+        return true;
+      }
+    } catch {
+      // A missing or invalid marker means the file must be hashed once.
+    }
+
+    const actualHash = await sha256File(modelPath);
+    if (actualHash !== MODEL_SHA256) {
+      return false;
+    }
+
+    const marker = {
+      sha256: MODEL_SHA256,
+      size: MODEL_BYTES,
+      mtimeMs: modelStat.mtimeMs,
+    };
+    const temporaryMarker = `${markerPath}.tmp`;
+    await writeFile(temporaryMarker, JSON.stringify(marker), 'utf8');
+    await rename(temporaryMarker, markerPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+async function ensureModel(sender?: WebContents): Promise<string> {
+  const modelDirectory = join(
+    app.getPath('appData'),
+    'FirstGroup Signal',
+    'local-ai',
+    'models'
+  );
+  const modelPath = join(modelDirectory, MODEL_FILE);
+  const partialPath = `${modelPath}.part`;
+  const lockPath = `${modelPath}.lock`;
+  const markerPath = `${modelPath}.verified.json`;
+
+  await mkdir(modelDirectory, { recursive: true });
+  if (await isModelReady(modelPath)) {
+    return modelPath;
+  }
+
+  const lockDeadline = Date.now() + 2 * 60 * 60 * 1000;
+  let lockHandle: Awaited<ReturnType<typeof open>> | undefined;
+
+  while (!lockHandle) {
+    if (await isModelReady(modelPath)) {
+      return modelPath;
+    }
+
+    try {
+      lockHandle = await open(lockPath, 'wx');
+      await lockHandle.writeFile(
+        JSON.stringify({ pid: process.pid, startedAt: Date.now() }),
+        'utf8'
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error;
+      }
+
+      try {
+        const lock = JSON.parse(await readFile(lockPath, 'utf8')) as {
+          pid?: number;
+          startedAt?: number;
+        };
+        const lockStat = await stat(lockPath);
+        const stale =
+          typeof lock.pid !== 'number'
+            ? Date.now() - lockStat.mtimeMs > 2 * 60 * 60 * 1000
+            : !isProcessAlive(lock.pid);
+        if (stale) {
+          await rm(lockPath, { force: true });
+          continue;
+        }
+      } catch {
+        await rm(lockPath, { force: true });
+        continue;
+      }
+
+      if (Date.now() >= lockDeadline) {
+        throw new Error('Another FirstGroup profile is still preparing the translation model. Please retry shortly.');
+      }
+
+      const partialSize = await stat(partialPath)
+        .then(result => result.size)
+        .catch(() => 0);
+      notifyProgress(sender, {
+        phase: 'waiting',
+        downloadedBytes: partialSize,
+        totalBytes: MODEL_BYTES,
+        percent: Math.min(99, Math.floor((partialSize / MODEL_BYTES) * 100)),
+      });
+      await delay(2_000);
+    }
+  }
+
+  try {
+    if (await isModelReady(modelPath)) {
+      return modelPath;
+    }
+
+    await rm(modelPath, { force: true });
+    await rm(markerPath, { force: true });
+
+    let offset = await stat(partialPath)
+      .then(result => result.size)
+      .catch(() => 0);
+    if (offset > MODEL_BYTES) {
+      await rm(partialPath, { force: true });
+      offset = 0;
+    }
+
+    if (offset === MODEL_BYTES) {
+      notifyProgress(sender, { phase: 'verifying', percent: 99, totalBytes: MODEL_BYTES });
+      if (await sha256File(partialPath) === MODEL_SHA256) {
+        await rename(partialPath, modelPath);
+        const finalStat = await stat(modelPath);
+        await writeFile(
+          markerPath,
+          JSON.stringify({
+            sha256: MODEL_SHA256,
+            size: MODEL_BYTES,
+            mtimeMs: finalStat.mtimeMs,
+          }),
+          'utf8'
+        );
+        notifyProgress(sender, { phase: 'loading', percent: 100 });
+        return modelPath;
+      }
+      await rm(partialPath, { force: true });
+      offset = 0;
+    }
+
+    const response = await fetch(MODEL_URL, {
+      headers: offset > 0 ? { Range: `bytes=${offset}-` } : undefined,
+      redirect: 'follow',
+      signal: AbortSignal.timeout(2 * 60 * 60 * 1000),
+    });
+
+    let append = false;
+    if (offset > 0 && response.status === 206) {
+      const contentRange = response.headers.get('content-range') || '';
+      const match = /^bytes (\\d+)-(\\d+)\\/(\\d+|\\*)$/i.exec(contentRange);
+      if (!match || Number(match[1]) !== offset) {
+        throw new Error('Translation model server returned an invalid resume range. The partial download has been preserved.');
+      }
+      append = true;
+    } else if (response.status === 200) {
+      offset = 0;
+      append = false;
+    } else {
+      throw new Error(`TranslateGemma download failed (HTTP ${response.status}). Please retry when the network is stable.`);
+    }
+
+    if (!response.body) {
+      throw new Error('TranslateGemma download returned an empty response.');
+    }
+
+    let receivedBytes = offset;
+    notifyProgress(sender, {
+      phase: 'downloading',
+      downloadedBytes: receivedBytes,
+      totalBytes: MODEL_BYTES,
+      percent: Math.floor((receivedBytes / MODEL_BYTES) * 100),
+    });
+
+    const progressStream = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        receivedBytes += chunk.length;
+        if (receivedBytes > MODEL_BYTES) {
+          callback(new Error('TranslateGemma download exceeded the expected model size.'));
+          return;
+        }
+        notifyProgress(sender, {
+          phase: 'downloading',
+          downloadedBytes: receivedBytes,
+          totalBytes: MODEL_BYTES,
+          percent: Math.floor((receivedBytes / MODEL_BYTES) * 100),
+        });
+        callback(null, chunk);
+      },
+    });
+
+    await pipeline(
+      Readable.fromWeb(response.body as import('node:stream/web').ReadableStream),
+      progressStream,
+      createWriteStream(partialPath, { flags: append ? 'a' : 'w' })
+    );
+
+    const partialStat = await stat(partialPath);
+    if (partialStat.size !== MODEL_BYTES) {
+      throw new Error(
+        `TranslateGemma download is incomplete (${partialStat.size} / ${MODEL_BYTES} bytes). Keep the app open and retry; the download can resume.`
+      );
+    }
+
+    notifyProgress(sender, { phase: 'verifying', percent: 99, totalBytes: MODEL_BYTES });
+    const actualHash = await sha256File(partialPath);
+    if (actualHash !== MODEL_SHA256) {
+      await rm(partialPath, { force: true });
+      throw new Error('TranslateGemma SHA-256 verification failed. The incomplete or modified file was discarded; please retry.');
+    }
+
+    await rename(partialPath, modelPath);
+    const finalStat = await stat(modelPath);
+    await writeFile(
+      markerPath,
+      JSON.stringify({
+        sha256: MODEL_SHA256,
+        size: MODEL_BYTES,
+        mtimeMs: finalStat.mtimeMs,
+      }),
+      'utf8'
+    );
+    notifyProgress(sender, { phase: 'loading', percent: 100 });
+    return modelPath;
+  } finally {
+    await lockHandle.close().catch(() => undefined);
+    await rm(lockPath, { force: true });
+  }
+}
+
+async function startServer(sender?: WebContents): Promise<void> {
   if (await isHealthy()) {
     return;
   }
@@ -139,7 +424,8 @@ async function startServer(): Promise<void> {
     return;
   }
 
-  const { serverExe, modelPath } = await verifyModelFiles();
+  const { serverExe } = await verifyRuntimeFiles();
+  const modelPath = await ensureModel(sender);
   const threads = Math.max(2, Math.min(6, cpus().length - 1));
   const args = [
     '--model',
@@ -166,6 +452,7 @@ async function startServer(): Promise<void> {
     '--no-webui',
   ];
 
+  notifyProgress(sender, { phase: 'loading' });
   serverLogTail = '';
   serverProcess = spawn(serverExe, args, {
     cwd: join(runtimeRoot(), 'bin'),
@@ -193,12 +480,12 @@ async function startServer(): Promise<void> {
   }
 }
 
-async function ensureServer(): Promise<void> {
+async function ensureServer(sender?: WebContents): Promise<void> {
   if (await isHealthy()) {
     return;
   }
   if (!serverStartPromise) {
-    serverStartPromise = startServer().finally(() => {
+    serverStartPromise = startServer(sender).finally(() => {
       serverStartPromise = undefined;
     });
   }
@@ -236,8 +523,13 @@ function buildPrompt(text: string, source: 'zh' | 'en'): string {
   ].join('\n');
 }
 
-async function translateChunk(text: string, source: 'zh' | 'en'): Promise<string> {
-  await ensureServer();
+async function translateChunk(
+  text: string,
+  source: 'zh' | 'en',
+  sender?: WebContents
+): Promise<string> {
+  await ensureServer(sender);
+  notifyProgress(sender, { phase: 'translating' });
   const response = await fetch(`http://127.0.0.1:${PORT}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -276,7 +568,10 @@ async function translateChunk(text: string, source: 'zh' | 'en'): Promise<string
   return translation;
 }
 
-async function translateText(textValue: unknown): Promise<string> {
+async function translateText(
+  textValue: unknown,
+  sender?: WebContents
+): Promise<string> {
   const text = String(textValue || '').trim();
   if (!text) {
     return '';
@@ -292,7 +587,7 @@ async function translateText(textValue: unknown): Promise<string> {
     return cached;
   }
 
-  const result = await translateChunk(text, source);
+  const result = await translateChunk(text, source, sender);
   translationCache.set(key, result);
   if (translationCache.size > 2_000) {
     const oldestKey = translationCache.keys().next().value;
@@ -303,8 +598,8 @@ async function translateText(textValue: unknown): Promise<string> {
   return result;
 }
 
-ipcMain.handle('firstgroup:translate', async (_event, text: unknown) => {
-  return translateText(text);
+ipcMain.handle('firstgroup:translate', async (event, text: unknown) => {
+  return translateText(text, event.sender);
 });
 
 app.on('will-quit', () => {
