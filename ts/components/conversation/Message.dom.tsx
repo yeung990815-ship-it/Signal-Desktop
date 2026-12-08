@@ -220,6 +220,7 @@ export type PropsData = {
   text?: string;
   firstGroupTranslation?: string;
   firstGroupTranslationError?: string;
+  firstGroupTranslationStatus?: string;
   isFirstGroupTranslationLoading?: boolean;
   onFirstGroupTranslate?: () => void;
   textDirection: TextDirection;
@@ -2482,6 +2483,14 @@ export class Message extends PureComponent<Props, State> {
             {this.props.firstGroupTranslationError && (
               <div className="module-message__firstgroup-translation-error">
                 {this.props.firstGroupTranslationError}
+              </div>
+            )}
+            {this.props.firstGroupTranslationStatus && (
+              <div
+                className="module-message__firstgroup-translation-status"
+                aria-live="polite"
+              >
+                {this.props.firstGroupTranslationStatus}
               </div>
             )}
             <button
