@@ -89,6 +89,11 @@ jobs:
         env:
           FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/firstgroup-translategemma-smoke
 
+      - name: Verify staged installer runtime with real translation
+        run: node scripts/test-translategemma-windows.mjs
+        env:
+          FIRSTGROUP_RUNTIME_ROOT: ${{ github.workspace }}/build/runtime/local-ai
+
       - name: Check changed stylesheets
         run: pnpm exec stylelint stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss
 
