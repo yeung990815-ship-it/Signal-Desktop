@@ -32,7 +32,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  translategemma-smoke:
+    name: Real Windows TranslateGemma inference
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout FirstGroup source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: firstgroup/integration
+          fetch-depth: 1
+
+      - name: Cache verified local model and llama.cpp runtime
+        uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9
+        with:
+          path: ${{ runner.temp }}\\firstgroup-translategemma-smoke
+          key: firstgroup-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
+
+      - name: Run real CPU translation tests
+        run: node scripts/test-translategemma-windows.mjs
+        env:
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}\\firstgroup-translategemma-smoke
+
   windows-baseline:
+    needs: translategemma-smoke
     name: Windows x64 baseline build
     runs-on: windows-latest
     timeout-minutes: 90
@@ -59,10 +82,10 @@ jobs:
         run: pnpm exec stylelint stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss
 
       - name: Format changed source files
-        run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
+        run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
 
       - name: Verify source formatting
-        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
+        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
 
       - name: Test isolated FirstGroup profile parsing
         run: pnpm run test-node -- --grep getFirstGroupProfile
