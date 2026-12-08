@@ -473,8 +473,12 @@
       "executableName": "FirstGroup-Signal",
       "extraFiles": [
         {
-          "from": "scripts/firstgroup-profile-launcher.cmd",
-          "to": "FirstGroup-Open-Profile.cmd"
+          "from": "tools/FirstGroup-Accounts.ps1",
+          "to": "FirstGroup-Accounts.ps1"
+        },
+        {
+          "from": "tools/FirstGroup-Accounts.cmd",
+          "to": "FirstGroup-Accounts.cmd"
         }
       ],
       "signtoolOptions": {
