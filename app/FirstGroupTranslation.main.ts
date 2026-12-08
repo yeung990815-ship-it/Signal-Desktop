@@ -267,8 +267,16 @@ async function ensureModel(sender?: WebContents): Promise<string> {
           continue;
         }
       } catch {
-        await rm(lockPath, { force: true });
-        continue;
+        // A newly created lock may be visible before its owner finishes writing it.
+        // Only remove an unreadable lock after the same stale-lock window.
+        const unreadableLockStat = await stat(lockPath).catch(() => undefined);
+        if (
+          unreadableLockStat &&
+          Date.now() - unreadableLockStat.mtimeMs > 2 * 60 * 60 * 1000
+        ) {
+          await rm(lockPath, { force: true });
+          continue;
+        }
       }
 
       if (Date.now() >= lockDeadline) {
@@ -351,6 +359,7 @@ async function ensureModel(sender?: WebContents): Promise<string> {
     }
 
     let receivedBytes = offset;
+    let lastProgressPercent = Math.floor((receivedBytes / MODEL_BYTES) * 100);
     notifyProgress(sender, {
       phase: 'downloading',
       downloadedBytes: receivedBytes,
@@ -365,12 +374,16 @@ async function ensureModel(sender?: WebContents): Promise<string> {
           callback(new Error('TranslateGemma download exceeded the expected model size.'));
           return;
         }
-        notifyProgress(sender, {
-          phase: 'downloading',
-          downloadedBytes: receivedBytes,
-          totalBytes: MODEL_BYTES,
-          percent: Math.floor((receivedBytes / MODEL_BYTES) * 100),
-        });
+        const percent = Math.floor((receivedBytes / MODEL_BYTES) * 100);
+        if (percent !== lastProgressPercent) {
+          lastProgressPercent = percent;
+          notifyProgress(sender, {
+            phase: 'downloading',
+            downloadedBytes: receivedBytes,
+            totalBytes: MODEL_BYTES,
+            percent,
+          });
+        }
         callback(null, chunk);
       },
     });
