@@ -167,6 +167,61 @@ export function TimelineMessage(props: Props): JSX.Element {
 
   const [reactionPickerOpen, setReactionPickerOpen] = useState(false);
 
+  const [firstGroupTranslation, setFirstGroupTranslation] = useState<
+    string | undefined
+  >();
+  const [firstGroupTranslationError, setFirstGroupTranslationError] = useState<
+    string | undefined
+  >();
+  const [isFirstGroupTranslationLoading, setIsFirstGroupTranslationLoading] =
+    useState(false);
+  const firstGroupTranslationInFlight = useRef(false);
+
+  const onFirstGroupTranslate = useCallback(async (): Promise<void> => {
+    if (!isSignalConversation || !text || firstGroupTranslationInFlight.current) {
+      return;
+    }
+
+    firstGroupTranslationInFlight.current = true;
+    setIsFirstGroupTranslationLoading(true);
+    setFirstGroupTranslationError(undefined);
+    try {
+      const result = await window.IPC.translateMessage(text);
+      setFirstGroupTranslation(result);
+    } catch (error) {
+      setFirstGroupTranslationError(
+        error instanceof Error ? error.message : '本地翻译失败，请重试。'
+      );
+    } finally {
+      firstGroupTranslationInFlight.current = false;
+      setIsFirstGroupTranslationLoading(false);
+    }
+  }, [isSignalConversation, text]);
+
+  useEffect(() => {
+    if (!isSignalConversation || !text || Date.now() - timestamp > 120_000) {
+      return;
+    }
+
+    const hasChinese = /[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff]/u.test(
+      text
+    );
+    const shouldAutoTranslate =
+      (direction === 'incoming' && !hasChinese) ||
+      (direction === 'outgoing' && hasChinese);
+
+    if (shouldAutoTranslate) {
+      void onFirstGroupTranslate();
+    }
+  }, [
+    direction,
+    id,
+    isSignalConversation,
+    onFirstGroupTranslate,
+    text,
+    timestamp,
+  ]);
+
   const isWindowWidthNotNarrow =
     containerWidthBreakpoint !== WidthBreakpoint.Narrow;
 
@@ -504,6 +559,10 @@ export function TimelineMessage(props: Props): JSX.Element {
   return (
     <Message
       {...props}
+      firstGroupTranslation={firstGroupTranslation}
+      firstGroupTranslationError={firstGroupTranslationError}
+      isFirstGroupTranslationLoading={isFirstGroupTranslationLoading}
+      onFirstGroupTranslate={onFirstGroupTranslate}
       renderingContext="conversation/TimelineItem"
       renderMenu={isSignalConversation ? undefined : renderMenu}
       renderMessageContextMenu={renderMessageContextMenu}
