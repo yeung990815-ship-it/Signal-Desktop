@@ -42,3 +42,9 @@ The form and manner of this distribution makes it eligible for export under the 
 Copyright 2013-2024 Signal Messenger, LLC
 
 Licensed under the GNU AGPLv3: https://www.gnu.org/licenses/agpl-3.0.html
+
+## FirstGroup multi-account profiles
+
+The Windows installer includes `FirstGroup-Accounts.cmd` and `FirstGroup-Accounts.ps1` beside `Signal.exe`. Open `FirstGroup-Accounts.cmd` to create named account profiles and launch several profiles at once. Each profile is started with `--firstgroup-profile=<id>` and receives an independent Signal `userData` directory under `%APPDATA%\\FirstGroup Signal Profiles\\<id>`.
+
+Do not delete a profile directory to sign out: it contains that profile's encrypted Signal database, attachments and keys. The default Signal profile remains unchanged when the profile argument is omitted. This is isolated multi-process operation, not multiple accounts sharing one Signal database.
