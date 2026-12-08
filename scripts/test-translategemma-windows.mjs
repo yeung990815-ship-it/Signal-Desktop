@@ -14,8 +14,11 @@ const MODEL_URL = 'https://huggingface.co/42ailab/TranslateGemma-4B-GGUF/resolve
 const MODEL_SHA256 = '7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72';
 const MODEL_BYTES = 2489909312;
 const CACHE = process.env.FIRSTGROUP_MODEL_CACHE || path.join(os.tmpdir(), 'firstgroup-translategemma-smoke');
+const STAGED_RUNTIME = process.env.FIRSTGROUP_RUNTIME_ROOT;
 const ENGINE_ZIP = path.join(CACHE, 'llama-b13075-win-cpu-x64.zip');
-const MODEL_FILE = path.join(CACHE, 'translategemma-4b-it-Q4_K_M.gguf');
+const MODEL_FILE = STAGED_RUNTIME
+  ? path.join(STAGED_RUNTIME, 'models', 'translategemma-4b-it-Q4_K_M.gguf')
+  : path.join(CACHE, 'translategemma-4b-it-Q4_K_M.gguf');
 
 async function sha256(file) {
   const hash = crypto.createHash('sha256');
@@ -91,24 +94,35 @@ async function translate(port, text, instruction) {
 }
 
 await fsp.mkdir(CACHE, { recursive: true });
-await ensureDownload(ENGINE_URL, ENGINE_ZIP, ENGINE_SHA256);
-await ensureDownload(MODEL_URL, MODEL_FILE, MODEL_SHA256, MODEL_BYTES);
+let serverExe;
+if (STAGED_RUNTIME) {
+  const modelStat = await fsp.stat(MODEL_FILE);
+  if (modelStat.size !== MODEL_BYTES || await sha256(MODEL_FILE) !== MODEL_SHA256) {
+    throw new Error('Packaged TranslateGemma model failed size or SHA256 verification.');
+  }
+  serverExe = path.join(STAGED_RUNTIME, 'bin', 'llama-server.exe');
+  await fsp.access(serverExe);
+  console.log('Testing the staged installer runtime:', STAGED_RUNTIME);
+} else {
+  await ensureDownload(ENGINE_URL, ENGINE_ZIP, ENGINE_SHA256);
+  await ensureDownload(MODEL_URL, MODEL_FILE, MODEL_SHA256, MODEL_BYTES);
 
-const listing = spawnSync('tar.exe', ['-tf', ENGINE_ZIP], { encoding: 'utf8', windowsHide: true });
-if (listing.status !== 0) throw new Error(`Could not inspect llama.cpp archive: ${listing.stderr || listing.stdout}`);
-const serverEntries = listing.stdout.split(/\r?\n/).filter(line => /llama-server\.exe$/i.test(line));
-console.log('llama-server archive entries:', serverEntries);
-if (serverEntries.length === 0) throw new Error('Verified llama.cpp archive does not contain llama-server.exe');
+  const listing = spawnSync('tar.exe', ['-tf', ENGINE_ZIP], { encoding: 'utf8', windowsHide: true });
+  if (listing.status !== 0) throw new Error(`Could not inspect llama.cpp archive: ${listing.stderr || listing.stdout}`);
+  const serverEntries = listing.stdout.split(/\r?\n/).filter(line => /llama-server\.exe$/i.test(line));
+  console.log('llama-server archive entries:', serverEntries);
+  if (serverEntries.length === 0) throw new Error('Verified llama.cpp archive does not contain llama-server.exe');
 
-const extractDir = path.join(CACHE, 'engine');
-await fsp.rm(extractDir, { recursive: true, force: true });
-await fsp.mkdir(extractDir, { recursive: true });
-const extract = spawnSync('tar.exe', ['-xf', ENGINE_ZIP, '-C', extractDir], { encoding: 'utf8', windowsHide: true });
-if (extract.status !== 0) throw new Error(`Could not extract llama.cpp runtime: ${extract.stderr || extract.stdout}`);
-const serverExe = findFile(extractDir, 'llama-server.exe');
-if (!serverExe) {
-  console.log('Extracted top-level entries:', fs.readdirSync(extractDir));
-  throw new Error('llama-server.exe missing after extracting the verified Windows runtime archive');
+  const extractDir = path.join(CACHE, 'engine');
+  await fsp.rm(extractDir, { recursive: true, force: true });
+  await fsp.mkdir(extractDir, { recursive: true });
+  const extract = spawnSync('tar.exe', ['-xf', ENGINE_ZIP, '-C', extractDir], { encoding: 'utf8', windowsHide: true });
+  if (extract.status !== 0) throw new Error(`Could not extract llama.cpp runtime: ${extract.stderr || extract.stdout}`);
+  serverExe = findFile(extractDir, 'llama-server.exe');
+  if (!serverExe) {
+    console.log('Extracted top-level entries:', fs.readdirSync(extractDir));
+    throw new Error('llama-server.exe missing after extracting the verified Windows runtime archive');
+  }
 }
 
 const port = await freePort();
