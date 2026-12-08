@@ -84,7 +84,7 @@ jobs:
       - name: Generate production assets
         run: pnpm run generate
 
-      - name: Stage verified local translation runtime and model
+      - name: Stage verified local translation engine (model downloads on first use)
         run: node scripts/prepare-local-ai-runtime.mjs
         env:
           FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/firstgroup-translategemma-smoke
@@ -93,6 +93,7 @@ jobs:
         run: node scripts/test-translategemma-windows.mjs
         env:
           FIRSTGROUP_RUNTIME_ROOT: ${{ github.workspace }}/build/runtime/local-ai
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/firstgroup-translategemma-smoke
 
       - name: Check changed stylesheets
         run: pnpm exec stylelint stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss
