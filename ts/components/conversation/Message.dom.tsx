@@ -218,6 +218,10 @@ export type PropsData = {
   displayLimit?: number;
   activeCallConversationId?: string;
   text?: string;
+  firstGroupTranslation?: string;
+  firstGroupTranslationError?: string;
+  isFirstGroupTranslationLoading?: boolean;
+  onFirstGroupTranslate?: () => void;
   textDirection: TextDirection;
   textAttachment?: AttachmentForUIType;
   isEditedMessage?: boolean;
@@ -2467,6 +2471,35 @@ export class Message extends PureComponent<Props, State> {
             text={text}
             textAttachment={textAttachment}
           />
+        )}
+        {this.props.onFirstGroupTranslate && isSignalConversation && text != null && (
+          <div className="module-message__firstgroup-translation">
+            {this.props.firstGroupTranslation && (
+              <div className="module-message__firstgroup-translation-text">
+                {this.props.firstGroupTranslation}
+              </div>
+            )}
+            {this.props.firstGroupTranslationError && (
+              <div className="module-message__firstgroup-translation-error">
+                {this.props.firstGroupTranslationError}
+              </div>
+            )}
+            <button
+              className="module-message__firstgroup-translation-button"
+              type="button"
+              disabled={this.props.isFirstGroupTranslationLoading}
+              onClick={event => {
+                event.stopPropagation();
+                this.props.onFirstGroupTranslate?.();
+              }}
+            >
+              {this.props.isFirstGroupTranslationLoading
+                ? '翻译中…'
+                : this.props.firstGroupTranslation
+                  ? '重新翻译'
+                  : '翻译'}
+            </button>
+          </div>
         )}
         {this.#getMetadataPlacement() === MetadataPlacement.InlineWithText && (
           <MessageTextMetadataSpacer metadataWidth={metadataWidth} />
