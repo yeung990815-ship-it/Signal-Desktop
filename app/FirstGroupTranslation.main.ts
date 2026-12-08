@@ -37,6 +37,7 @@ const MODEL_URL =
   'https://huggingface.co/42ailab/TranslateGemma-4B-GGUF/resolve/main/translategemma-4b-it-Q4_K_M.gguf?download=true';
 
 type TranslationProgress = Readonly<{
+  requestId: string;
   phase: 'waiting' | 'downloading' | 'verifying' | 'loading' | 'translating';
   percent?: number;
   downloadedBytes?: number;
@@ -45,10 +46,11 @@ type TranslationProgress = Readonly<{
 
 function notifyProgress(
   sender: WebContents | undefined,
-  progress: TranslationProgress
+  requestId: string,
+  progress: Omit<TranslationProgress, 'requestId'>
 ): void {
   if (sender && !sender.isDestroyed()) {
-    sender.send('firstgroup:translation-progress', progress);
+    sender.send('firstgroup:translation-progress', { requestId, ...progress });
   }
 }
 
@@ -216,7 +218,10 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
-async function ensureModel(sender?: WebContents): Promise<string> {
+async function ensureModel(
+  sender: WebContents | undefined,
+  requestId: string
+): Promise<string> {
   const modelDirectory = join(
     app.getPath('appData'),
     'FirstGroup Signal',
@@ -286,7 +291,7 @@ async function ensureModel(sender?: WebContents): Promise<string> {
       const partialSize = await stat(partialPath)
         .then(result => result.size)
         .catch(() => 0);
-      notifyProgress(sender, {
+      notifyProgress(sender, requestId, {
         phase: 'waiting',
         downloadedBytes: partialSize,
         totalBytes: MODEL_BYTES,
@@ -313,7 +318,7 @@ async function ensureModel(sender?: WebContents): Promise<string> {
     }
 
     if (offset === MODEL_BYTES) {
-      notifyProgress(sender, { phase: 'verifying', percent: 99, totalBytes: MODEL_BYTES });
+      notifyProgress(sender, requestId, { phase: 'verifying', percent: 99, totalBytes: MODEL_BYTES });
       if (await sha256File(partialPath) === MODEL_SHA256) {
         await rename(partialPath, modelPath);
         const finalStat = await stat(modelPath);
@@ -326,7 +331,7 @@ async function ensureModel(sender?: WebContents): Promise<string> {
           }),
           'utf8'
         );
-        notifyProgress(sender, { phase: 'loading', percent: 100 });
+        notifyProgress(sender, requestId, { phase: 'loading', percent: 100 });
         return modelPath;
       }
       await rm(partialPath, { force: true });
@@ -360,7 +365,7 @@ async function ensureModel(sender?: WebContents): Promise<string> {
 
     let receivedBytes = offset;
     let lastProgressPercent = Math.floor((receivedBytes / MODEL_BYTES) * 100);
-    notifyProgress(sender, {
+    notifyProgress(sender, requestId, {
       phase: 'downloading',
       downloadedBytes: receivedBytes,
       totalBytes: MODEL_BYTES,
@@ -377,7 +382,7 @@ async function ensureModel(sender?: WebContents): Promise<string> {
         const percent = Math.floor((receivedBytes / MODEL_BYTES) * 100);
         if (percent !== lastProgressPercent) {
           lastProgressPercent = percent;
-          notifyProgress(sender, {
+          notifyProgress(sender, requestId, {
             phase: 'downloading',
             downloadedBytes: receivedBytes,
             totalBytes: MODEL_BYTES,
@@ -401,7 +406,7 @@ async function ensureModel(sender?: WebContents): Promise<string> {
       );
     }
 
-    notifyProgress(sender, { phase: 'verifying', percent: 99, totalBytes: MODEL_BYTES });
+    notifyProgress(sender, requestId, { phase: 'verifying', percent: 99, totalBytes: MODEL_BYTES });
     const actualHash = await sha256File(partialPath);
     if (actualHash !== MODEL_SHA256) {
       await rm(partialPath, { force: true });
@@ -419,7 +424,7 @@ async function ensureModel(sender?: WebContents): Promise<string> {
       }),
       'utf8'
     );
-    notifyProgress(sender, { phase: 'loading', percent: 100 });
+    notifyProgress(sender, requestId, { phase: 'loading', percent: 100 });
     return modelPath;
   } finally {
     await lockHandle.close().catch(() => undefined);
@@ -427,7 +432,10 @@ async function ensureModel(sender?: WebContents): Promise<string> {
   }
 }
 
-async function startServer(sender?: WebContents): Promise<void> {
+async function startServer(
+  sender: WebContents | undefined,
+  requestId: string
+): Promise<void> {
   if (await isHealthy()) {
     return;
   }
@@ -438,7 +446,7 @@ async function startServer(sender?: WebContents): Promise<void> {
   }
 
   const { serverExe } = await verifyRuntimeFiles();
-  const modelPath = await ensureModel(sender);
+  const modelPath = await ensureModel(sender, requestId);
   const threads = Math.max(2, Math.min(6, cpus().length - 1));
   const args = [
     '--model',
@@ -465,7 +473,7 @@ async function startServer(sender?: WebContents): Promise<void> {
     '--no-webui',
   ];
 
-  notifyProgress(sender, { phase: 'loading' });
+  notifyProgress(sender, requestId, { phase: 'loading' });
   serverLogTail = '';
   serverProcess = spawn(serverExe, args, {
     cwd: join(runtimeRoot(), 'bin'),
@@ -493,12 +501,15 @@ async function startServer(sender?: WebContents): Promise<void> {
   }
 }
 
-async function ensureServer(sender?: WebContents): Promise<void> {
+async function ensureServer(
+  sender: WebContents | undefined,
+  requestId: string
+): Promise<void> {
   if (await isHealthy()) {
     return;
   }
   if (!serverStartPromise) {
-    serverStartPromise = startServer(sender).finally(() => {
+    serverStartPromise = startServer(sender, requestId).finally(() => {
       serverStartPromise = undefined;
     });
   }
@@ -539,10 +550,11 @@ function buildPrompt(text: string, source: 'zh' | 'en'): string {
 async function translateChunk(
   text: string,
   source: 'zh' | 'en',
-  sender?: WebContents
+  sender: WebContents | undefined,
+  requestId: string
 ): Promise<string> {
-  await ensureServer(sender);
-  notifyProgress(sender, { phase: 'translating' });
+  await ensureServer(sender, requestId);
+  notifyProgress(sender, requestId, { phase: 'translating' });
   const response = await fetch(`http://127.0.0.1:${PORT}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -583,7 +595,8 @@ async function translateChunk(
 
 async function translateText(
   textValue: unknown,
-  sender?: WebContents
+  sender: WebContents | undefined,
+  requestId: string
 ): Promise<string> {
   const text = String(textValue || '').trim();
   if (!text) {
@@ -600,7 +613,7 @@ async function translateText(
     return cached;
   }
 
-  const result = await translateChunk(text, source, sender);
+  const result = await translateChunk(text, source, sender, requestId);
   translationCache.set(key, result);
   if (translationCache.size > 2_000) {
     const oldestKey = translationCache.keys().next().value;
@@ -611,9 +624,15 @@ async function translateText(
   return result;
 }
 
-ipcMain.handle('firstgroup:translate', async (event, text: unknown) => {
-  return translateText(text, event.sender);
-});
+ipcMain.handle(
+  'firstgroup:translate',
+  async (event, text: unknown, requestId: unknown) => {
+    if (typeof requestId !== 'string' || requestId.length === 0 || requestId.length > 128) {
+      throw new Error('Invalid translation request identifier.');
+    }
+    return translateText(text, event.sender, requestId);
+  }
+);
 
 app.on('will-quit', () => {
   if (serverProcess && !serverProcess.killed) {
