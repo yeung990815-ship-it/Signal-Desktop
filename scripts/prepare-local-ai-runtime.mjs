@@ -46,12 +46,10 @@ if (!serverExe) throw new Error('Verified llama.cpp extraction does not contain 
 const projectRoot = process.cwd();
 const runtimeRoot = path.join(projectRoot, 'build', 'runtime', 'local-ai');
 const binDir = path.join(runtimeRoot, 'bin');
-const modelsDir = path.join(runtimeRoot, 'models');
 const licensesDir = path.join(runtimeRoot, 'licenses');
 await fsp.rm(runtimeRoot, { recursive: true, force: true });
 await Promise.all([
   fsp.mkdir(binDir, { recursive: true }),
-  fsp.mkdir(modelsDir, { recursive: true }),
   fsp.mkdir(licensesDir, { recursive: true })
 ]);
 
@@ -64,17 +62,15 @@ for (const entry of await fsp.readdir(sourceBinDir, { withFileTypes: true })) {
 const packagedServer = path.join(binDir, 'llama-server.exe');
 if (!(await fsp.stat(packagedServer).catch(() => null))) throw new Error('llama-server.exe was not copied into installer runtime');
 
-const packagedModel = path.join(modelsDir, 'translategemma-4b-it-Q4_K_M.gguf');
-await fsp.copyFile(MODEL_FILE, packagedModel);
-if (await sha256(packagedModel) !== MODEL_SHA256) throw new Error('Packaged TranslateGemma model failed post-copy SHA256 verification');
-
 const manifest = {
   schema: 1,
   engine: 'llama.cpp',
   engineBuild: 'b13075',
   engineArchiveSha256: ENGINE_SHA256,
   model: '42ailab TranslateGemma 4B Q4_K_M',
-  modelFile: path.basename(packagedModel),
+  modelFile: path.basename(MODEL_FILE),
+  modelUrl: 'https://huggingface.co/42ailab/TranslateGemma-4B-GGUF/resolve/main/translategemma-4b-it-Q4_K_M.gguf?download=true',
+  modelDelivery: 'download-on-first-use',
   modelBytes: MODEL_BYTES,
   modelSha256: MODEL_SHA256,
   modelLicense: 'Gemma Terms of Use',
@@ -97,7 +93,7 @@ console.log(JSON.stringify({
   ok: true,
   runtimeRoot,
   engine: packagedServer,
-  model: packagedModel,
+  model: 'download-on-first-use',
   modelBytes: MODEL_BYTES,
   modelSha256: MODEL_SHA256
 }));
