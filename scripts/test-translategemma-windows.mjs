@@ -16,9 +16,7 @@ const MODEL_BYTES = 2489909312;
 const CACHE = process.env.FIRSTGROUP_MODEL_CACHE || path.join(os.tmpdir(), 'firstgroup-translategemma-smoke');
 const STAGED_RUNTIME = process.env.FIRSTGROUP_RUNTIME_ROOT;
 const ENGINE_ZIP = path.join(CACHE, 'llama-b13075-win-cpu-x64.zip');
-const MODEL_FILE = STAGED_RUNTIME
-  ? path.join(STAGED_RUNTIME, 'models', 'translategemma-4b-it-Q4_K_M.gguf')
-  : path.join(CACHE, 'translategemma-4b-it-Q4_K_M.gguf');
+const MODEL_FILE = path.join(CACHE, 'translategemma-4b-it-Q4_K_M.gguf');
 
 async function sha256(file) {
   const hash = crypto.createHash('sha256');
