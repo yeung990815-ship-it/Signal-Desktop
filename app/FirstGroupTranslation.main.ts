@@ -352,7 +352,7 @@ async function ensureModel(
     let append = false;
     if (offset > 0 && response.status === 206) {
       const contentRange = response.headers.get('content-range') || '';
-      const match = /^bytes (\\d+)-(\\d+)\\/(\\d+|\\*)$/i.exec(contentRange);
+      const match = /^bytes (\d+)-(\d+)\/(\d+|\*)$/i.exec(contentRange);
       if (!match || Number(match[1]) !== offset) {
         throw new Error('Translation model server returned an invalid resume range. The partial download has been preserved.');
       }
