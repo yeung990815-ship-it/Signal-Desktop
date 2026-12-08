@@ -470,6 +470,13 @@
       }
     },
     "win": {
+      "executableName": "FirstGroup-Signal",
+      "extraFiles": [
+        {
+          "from": "scripts/firstgroup-profile-launcher.cmd",
+          "to": "FirstGroup-Open-Profile.cmd"
+        }
+      ],
       "signtoolOptions": {
         "certificateSubjectName": "Signal Messenger, LLC",
         "certificateSha1": "8D5E3CD800736C5E1FE459A1F5AA48287D4F6EC6",
@@ -666,10 +673,7 @@
     ],
     "extraResources": [
       {
-        "from": "scripts/firstgroup-profile-launcher.cmd",
-        "to": "FirstGroup-Open-Profile.cmd"
-      },
-      {
+        {
         "from": "build/runtime/local-ai",
         "to": "local-ai"
       }
