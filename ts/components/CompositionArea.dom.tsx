@@ -472,7 +472,7 @@ export const CompositionArea = memo(function CompositionArea({
 
   const handleFirstGroupTranslateAndSend = useCallback(async (): Promise<void> => {
     const sourceText = String(draftText || '').trim();
-    const hasChinese = /[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff]/u.test(sourceText);
+    const hasChinese = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(sourceText);
     if (
       !isSignalConversation ||
       !hasChinese ||
@@ -1004,7 +1004,7 @@ export const CompositionArea = memo(function CompositionArea({
             draftEditMessage == null &&
             draftAttachments.length === 0 &&
             (draftBodyRanges?.length ?? 0) === 0 &&
-            /[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff]/u.test(
+            /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(
               String(draftText || '')
             ) && (
               <div className="CompositionArea__firstGroupTranslate">
