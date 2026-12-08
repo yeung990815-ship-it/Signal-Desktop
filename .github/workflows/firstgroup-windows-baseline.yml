@@ -77,15 +77,28 @@ jobs:
         run: |
           node -e "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); delete p.build.win.signtoolOptions.certificateSha1; delete p.build.win.signtoolOptions.certificateSubjectName; delete p.build.win.signtoolOptions.publisherName; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n');"
 
-      - name: Build unsigned Windows application directory
-        run: pnpm run build:release --win dir --publish=never
+      - name: Build unsigned Windows NSIS installer
+        run: pnpm run build:release --win nsis --publish=never
         env:
           DISABLE_INSPECT_FUSE: on
 
-      - name: Upload Windows baseline
+      - name: Verify Windows installer and print SHA-256
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -Path release -Filter *.exe -File)
+          if ($installers.Count -eq 0) {
+            throw "No Windows installer was produced."
+          }
+          foreach ($installer in $installers) {
+            Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256 | Format-List
+            Write-Host ("Installer: " + $installer.FullName)
+            Write-Host ("Bytes: " + $installer.Length)
+          }
+
+      - name: Upload FirstGroup Windows installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: signal-upstream-windows-baseline-${{ github.sha }}
-          path: release/win-unpacked/
+          name: firstgroup-signal-windows-x64-installer-${{ github.sha }}
+          path: release/*.exe
           if-no-files-found: error
           retention-days: 14
