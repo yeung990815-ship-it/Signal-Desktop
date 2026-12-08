@@ -12,17 +12,18 @@ import OS from '../ts/util/os/osMain.node.ts';
 import { getFirstGroupProfile } from '../ts/util/firstGroupProfile.std.ts';
 
 let userData: string | undefined;
+const firstGroupProfile = getFirstGroupProfile(process.argv);
 // Use separate data directory for benchmarks & development
 if (process.env.SIGNAL_TEST_INFRA_TEST) {
   // Signal-Test-Infra-Private uses this
   // oxlint-disable-next-line no-console
   console.info('skipping user data override for test');
-} else if (getFirstGroupProfile(process.argv) !== undefined) {
-  const profile = getFirstGroupProfile(process.argv);
-  if (profile === undefined) {
-    throw new Error('FirstGroup profile argument could not be resolved');
-  }
-  userData = join(app.getPath('appData'), 'FirstGroup Signal Profiles', profile);
+} else if (firstGroupProfile !== undefined) {
+  userData = join(
+    app.getPath('appData'),
+    'FirstGroup Signal Profiles',
+    firstGroupProfile
+  );
 } else if (config.has('storagePath')) {
   userData = String(config.get('storagePath'));
 } else if (config.has('storageProfile')) {
