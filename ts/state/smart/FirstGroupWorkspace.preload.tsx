@@ -5,7 +5,7 @@ import { useSelector } from 'react-redux';
 import { SmartAllMedia } from './AllMedia.preload.tsx';
 import { useMediaGalleryActions } from '../ducks/mediaGallery.preload.ts';
 import { getLastChatTabConversationId } from '../selectors/nav.std.ts';
-import type { MediaTabType } from '../types/MediaItem.std.ts';
+import type { MediaTabType } from '../../types/MediaItem.std.ts';
 
 const TABS: ReadonlyArray<{ id: MediaTabType; label: string }> = [
   { id: 'media', label: 'Photos & videos' },
