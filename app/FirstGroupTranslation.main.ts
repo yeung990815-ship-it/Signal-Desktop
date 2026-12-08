@@ -451,75 +451,131 @@ async function startServer(
     return;
   }
 
-  if (await isPortOpen()) {
-    await waitForHealth(8 * 60 * 1000);
-    return;
-  }
-
   const { serverExe } = await verifyRuntimeFiles();
   const modelPath = await ensureModel(sender, requestId);
 
-  // Another profile may have completed the shared model download and started
-  // the shared local server while this profile waited for the model lock.
-  if (await isHealthy()) {
-    return;
+  // All Signal profiles share one local model and one localhost inference
+  // server. Serialize process startup across Electron processes so two
+  // accounts opening translation simultaneously cannot race to bind PORT.
+  const sharedRuntimeDirectory = join(
+    app.getPath('appData'),
+    'FirstGroup Signal',
+    'local-ai'
+  );
+  await mkdir(sharedRuntimeDirectory, { recursive: true });
+  const startLockPath = join(sharedRuntimeDirectory, 'server-start.lock');
+  const lockDeadline = Date.now() + 8 * 60 * 1000;
+  let startLock: Awaited<ReturnType<typeof open>> | undefined;
+
+  while (!startLock) {
+    if (await isHealthy()) {
+      return;
+    }
+
+    try {
+      startLock = await open(startLockPath, 'wx');
+      await startLock.writeFile(
+        JSON.stringify({ pid: process.pid, startedAt: Date.now() }),
+        'utf8'
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        throw error;
+      }
+
+      try {
+        const lock = JSON.parse(await readFile(startLockPath, 'utf8')) as {
+          pid?: number;
+        };
+        const lockStat = await stat(startLockPath);
+        if (
+          (typeof lock.pid === 'number' && !isProcessAlive(lock.pid)) ||
+          Date.now() - lockStat.mtimeMs > 30 * 60 * 1000
+        ) {
+          await rm(startLockPath, { force: true });
+          continue;
+        }
+      } catch {
+        const lockStat = await stat(startLockPath).catch(() => undefined);
+        if (lockStat && Date.now() - lockStat.mtimeMs > 30 * 60 * 1000) {
+          await rm(startLockPath, { force: true });
+          continue;
+        }
+      }
+
+      if (Date.now() >= lockDeadline) {
+        throw new Error('Another FirstGroup profile is still starting the local translation engine. Please retry shortly.');
+      }
+      await delay(500);
+    }
   }
-  if (await isPortOpen()) {
-    await waitForHealth(8 * 60 * 1000);
-    return;
-  }
-
-  const threads = Math.max(2, Math.min(6, cpus().length - 1));
-  const args = [
-    '--model',
-    modelPath,
-    '--alias',
-    MODEL_ALIAS,
-    '--host',
-    '127.0.0.1',
-    '--port',
-    String(PORT),
-    '--ctx-size',
-    '2048',
-    '--threads',
-    String(threads),
-    '--threads-batch',
-    String(threads),
-    '--n-gpu-layers',
-    '0',
-    '--parallel',
-    '1',
-    '--no-jinja',
-    '--chat-template',
-    'gemma',
-    '--no-webui',
-  ];
-
-  notifyProgress(sender, requestId, { phase: 'loading' });
-  serverLogTail = '';
-  serverProcess = spawn(serverExe, args, {
-    cwd: join(runtimeRoot(), 'bin'),
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-  const append = (chunk: Buffer): void => {
-    serverLogTail = (serverLogTail + chunk.toString('utf8')).slice(-8_000);
-  };
-  serverProcess.stdout?.on('data', append);
-  serverProcess.stderr?.on('data', append);
-  serverProcess.once('error', error => {
-    serverLogTail = `${serverLogTail}\n${error.message}`;
-  });
 
   try {
-    await waitForHealth(8 * 60 * 1000);
-  } catch (error) {
-    if (serverProcess && !serverProcess.killed) {
-      serverProcess.kill();
+    // A different profile may have completed startup while this profile
+    // waited for the cross-process lock.
+    if (await isHealthy()) {
+      return;
     }
-    serverProcess = undefined;
-    throw error;
+    if (await isPortOpen()) {
+      await waitForHealth(8 * 60 * 1000);
+      return;
+    }
+
+    const threads = Math.max(2, Math.min(6, cpus().length - 1));
+    const args = [
+      '--model',
+      modelPath,
+      '--alias',
+      MODEL_ALIAS,
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(PORT),
+      '--ctx-size',
+      '2048',
+      '--threads',
+      String(threads),
+      '--threads-batch',
+      String(threads),
+      '--n-gpu-layers',
+      '0',
+      '--parallel',
+      '1',
+      '--no-jinja',
+      '--chat-template',
+      'gemma',
+      '--no-webui',
+    ];
+
+    notifyProgress(sender, requestId, { phase: 'loading' });
+    serverLogTail = '';
+    serverProcess = spawn(serverExe, args, {
+      cwd: join(runtimeRoot(), 'bin'),
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    const append = (chunk: Buffer): void => {
+      serverLogTail = (serverLogTail + chunk.toString('utf8')).slice(-8_000);
+    };
+    serverProcess.stdout?.on('data', append);
+    serverProcess.stderr?.on('data', append);
+    serverProcess.once('error', error => {
+      serverLogTail = `${serverLogTail}\n${error.message}`;
+    });
+
+    try {
+      await waitForHealth(8 * 60 * 1000);
+    } catch (error) {
+      if (serverProcess && !serverProcess.killed) {
+        serverProcess.kill();
+      }
+      serverProcess = undefined;
+      throw error;
+    }
+  } finally {
+    await startLock.close().catch(() => undefined);
+    await rm(startLockPath, { force: true });
   }
 }
 
