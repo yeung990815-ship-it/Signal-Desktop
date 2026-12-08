@@ -2472,7 +2472,7 @@ export class Message extends PureComponent<Props, State> {
             textAttachment={textAttachment}
           />
         )}
-        {this.props.onFirstGroupTranslate && isSignalConversation && text != null && (
+        {this.props.onFirstGroupTranslate && this.props.isSignalConversation && text != null && (
           <div className="module-message__firstgroup-translation">
             {this.props.firstGroupTranslation && (
               <div className="module-message__firstgroup-translation-text">
