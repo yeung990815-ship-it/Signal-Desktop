@@ -3,6 +3,7 @@
 
 import { app, ipcMain } from 'electron';
 import type { WebContents } from 'electron';
+import { parseContentRangeHeader } from '../ts/util/firstGroupModelDownload.std.ts';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -352,8 +353,13 @@ async function ensureModel(
     let append = false;
     if (offset > 0 && response.status === 206) {
       const contentRange = response.headers.get('content-range') || '';
-      const match = /^bytes (\d+)-(\d+)\/(\d+|\*)$/i.exec(contentRange);
-      if (!match || Number(match[1]) !== offset) {
+      const parsedContentRange = parseContentRangeHeader(contentRange);
+      if (
+        !parsedContentRange ||
+        parsedContentRange.start !== offset ||
+        (parsedContentRange.total !== undefined &&
+          parsedContentRange.total !== MODEL_BYTES)
+      ) {
         throw new Error('Translation model server returned an invalid resume range. The partial download has been preserved.');
       }
       append = true;
