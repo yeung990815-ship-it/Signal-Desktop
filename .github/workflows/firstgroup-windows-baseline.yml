@@ -44,7 +44,7 @@ jobs:
           fetch-depth: 1
 
       - name: Cache verified local model and llama.cpp runtime
-        uses: actions/cache@0c45773b623bea8c8e75f6c82b208c3cf94ea4f9
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: ${{ runner.temp }}/firstgroup-translategemma-smoke
           key: firstgroup-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
