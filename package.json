@@ -2,11 +2,11 @@
   "$schema": "./package.schema.json",
   "private": true,
   "name": "signal-desktop",
-  "productName": "Signal",
-  "description": "Private messaging from your desktop",
-  "desktopName": "signal.desktop",
+  "productName": "FirstGroup Signal",
+  "description": "FirstGroup multi-account Signal desktop client",
+  "desktopName": "firstgroup-signal.desktop",
   "repository": "https://github.com/signalapp/Signal-Desktop.git",
-  "version": "8.40.0-alpha.1",
+  "version": "2.0.0-alpha.1",
   "license": "AGPL-3.0-only",
   "author": {
     "name": "Signal Messenger, LLC",
@@ -380,7 +380,7 @@
     }
   },
   "build": {
-    "appId": "org.whispersystems.signal-desktop",
+    "appId": "com.firstgroup.signal-desktop",
     "mac": {
       "artifactName": "${name}-mac-${arch}-${version}.${ext}",
       "category": "public.app-category.social-networking",
@@ -504,7 +504,7 @@
       ]
     },
     "nsis": {
-      "deleteAppDataOnUninstall": true,
+      "deleteAppDataOnUninstall": false,
       "differentialPackage": true,
       "customNsisBinary": {
         "url": "https://updates.signal.org/desktop/nsis/nsis-3.0.4.1.7z",
@@ -663,6 +663,12 @@
       "node_modules/fs-xattr/build/Release/*.node",
       "!node_modules/tar",
       "sticker-creator/dist/**"
+    ],
+    "extraResources": [
+      {
+        "from": "scripts/firstgroup-profile-launcher.cmd",
+        "to": "FirstGroup-Open-Profile.cmd"
+      }
     ]
   },
   "volta": {
