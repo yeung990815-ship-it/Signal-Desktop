@@ -321,19 +321,19 @@ export function NavTabs({
         </TabList>
       </nav>
       <TabPanel id={NavTab.Chats} className="NavTabs__TabPanel">
-        {renderChatsTab}
+        {renderChatsTab()}
       </TabPanel>
       <TabPanel id={NavTab.FirstGroup} className="NavTabs__TabPanel">
-        {renderFirstGroupTab}
+        {renderFirstGroupTab()}
       </TabPanel>
       <TabPanel id={NavTab.Calls} className="NavTabs__TabPanel">
-        {renderCallsTab}
+        {renderCallsTab()}
       </TabPanel>
       <TabPanel id={NavTab.Stories} className="NavTabs__TabPanel">
-        {renderStoriesTab}
+        {renderStoriesTab()}
       </TabPanel>
       <TabPanel id={NavTab.Settings} className="NavTabs__TabPanel">
-        {renderSettingsTab}
+        {renderSettingsTab()}
       </TabPanel>
     </Tabs>
   );
