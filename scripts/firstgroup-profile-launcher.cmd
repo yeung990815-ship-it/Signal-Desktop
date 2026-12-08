@@ -4,7 +4,7 @@ chcp 65001 >nul
 set "APP=%~dp0..\signal-desktop.exe"
 
 if not exist "%APP%" (
-  echo FirstGroup Signal.exe was not found next to the resources folder.
+  echo signal-desktop.exe was not found next to the resources folder.
   echo Expected: "%APP%"
   pause
   exit /b 1
