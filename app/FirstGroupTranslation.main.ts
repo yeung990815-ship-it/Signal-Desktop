@@ -7,7 +7,7 @@ import type { ChildProcess } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join } from 'node:path';
-import net from 'node:net';
+import { createConnection } from 'node:net';
 import { cpus } from 'node:os';
 
 const PORT = 58473;
@@ -34,7 +34,7 @@ function delay(milliseconds: number): Promise<void> {
 
 async function isPortOpen(): Promise<boolean> {
   return new Promise(resolve => {
-    const socket = net.createConnection({ host: '127.0.0.1', port: PORT });
+    const socket = createConnection({ host: '127.0.0.1', port: PORT });
     const finish = (result: boolean): void => {
       socket.destroy();
       resolve(result);
