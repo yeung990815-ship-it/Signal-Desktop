@@ -10,7 +10,7 @@ The supported multi-open strategy is one official Signal Desktop process per acc
 
 The Windows installer places these files together in the application folder:
 
-- `FirstGroup-Signal.exe`
+- `FirstGroup-FirstGroup-Signal.exe`
 - `FirstGroup-Open-Profile.cmd`
 
 Double-click `FirstGroup-Open-Profile.cmd`, enter a stable profile ID, and press Enter. Use the same ID to reopen that account. Enter a new ID to create a separate Signal profile.
@@ -18,8 +18,8 @@ Double-click `FirstGroup-Open-Profile.cmd`, enter a stable profile ID, and press
 The equivalent PowerShell commands are:
 
 ```powershell
-& "C:\Program Files\FirstGroup Signal\FirstGroup-Signal.exe" --firstgroup-profile=account-01
-& "C:\Program Files\FirstGroup Signal\FirstGroup-Signal.exe" --firstgroup-profile=account-02
+& "C:\Program Files\FirstGroup Signal\FirstGroup-FirstGroup-Signal.exe" --firstgroup-profile=account-01
+& "C:\Program Files\FirstGroup Signal\FirstGroup-FirstGroup-Signal.exe" --firstgroup-profile=account-02
 ```
 
 Profile IDs accept 1-40 letters, digits, underscores, or hyphens. IDs are case-normalized. Path separators and traversal characters are rejected.
