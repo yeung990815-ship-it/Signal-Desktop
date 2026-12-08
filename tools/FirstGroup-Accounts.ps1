@@ -41,6 +41,7 @@ $form.Controls.Add($list)
 
 $refresh = {
   $list.Items.Clear()
+  [void]$list.Items.Add('Default Signal account')
   if (Test-Path -LiteralPath $profilesRoot) {
     Get-ChildItem -LiteralPath $profilesRoot -Directory |
       Sort-Object Name |
@@ -111,7 +112,31 @@ $start.Add_Click({
   }
   foreach ($selected in @($list.SelectedItems)) {
     $profile = [string]$selected
-    if ($profile -notmatch '^[a-z0-9][a-z0-9_-]{0,39}$') { continue }
+    if ($profile -eq 'Default Signal account') {
+      Start-Process -FilePath $exe -WorkingDirectory $PSScriptRoot
+      continue
+    }
+    if ($profile -notmatch '^[a-z0-9][a-z0-9_-]{0,39}
+})
+$form.Controls.Add($start)
+
+$openFolder = New-Object System.Windows.Forms.Button
+$openFolder.Text = 'Open data folder'
+$openFolder.Location = New-Object System.Drawing.Point(287, 322)
+$openFolder.Size = New-Object System.Drawing.Size(125, 34)
+$openFolder.Add_Click({ Start-Process explorer.exe -ArgumentList @($profilesRoot) })
+$form.Controls.Add($openFolder)
+
+$note = New-Object System.Windows.Forms.Label
+$note.Text = 'Do not delete a profile folder to sign out. It contains that account’s encrypted Signal database and keys.'
+$note.Location = New-Object System.Drawing.Point(16, 365)
+$note.Size = New-Object System.Drawing.Size(510, 28)
+$note.ForeColor = [System.Drawing.Color]::DarkRed
+$form.Controls.Add($note)
+
+[void]$form.ShowDialog()
+$form.Dispose()
+) { continue }
     Start-Process -FilePath $exe -ArgumentList @("--firstgroup-profile=$profile") -WorkingDirectory $PSScriptRoot
   }
 })
