@@ -481,7 +481,7 @@ export const CompositionArea = memo(function CompositionArea({
       isFirstGroupTranslateSending ||
       draftEditMessage != null ||
       draftAttachments.length > 0 ||
-      draftBodyRanges.length > 0
+      (draftBodyRanges?.length ?? 0) > 0
     ) {
       return;
     }
@@ -1003,7 +1003,7 @@ export const CompositionArea = memo(function CompositionArea({
           {isSignalConversation &&
             draftEditMessage == null &&
             draftAttachments.length === 0 &&
-            draftBodyRanges.length === 0 &&
+            (draftBodyRanges?.length ?? 0) === 0 &&
             /[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff]/u.test(
               String(draftText || '')
             ) && (
