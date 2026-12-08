@@ -382,6 +382,8 @@ export const CompositionArea = memo(function CompositionArea({
 }: Props): JSX.Element | null {
   const [dirty, setDirty] = useState(false);
   const [large, setLarge] = useState(false);
+  const [isFirstGroupTranslateSending, setIsFirstGroupTranslateSending] = useState(false);
+  const [firstGroupTranslateSendError, setFirstGroupTranslateSendError] = useState<string>();
   const [attachmentToEdit, setAttachmentToEdit] = useState<
     AttachmentDraftType | undefined
   >();
@@ -467,6 +469,58 @@ export const CompositionArea = memo(function CompositionArea({
       setLarge,
     ]
   );
+
+  const handleFirstGroupTranslateAndSend = useCallback(async (): Promise<void> => {
+    const sourceText = String(draftText || '').trim();
+    const hasChinese = /[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff]/u.test(sourceText);
+    if (
+      !isSignalConversation ||
+      !hasChinese ||
+      !sourceText ||
+      isDisabled ||
+      isFirstGroupTranslateSending ||
+      draftEditMessage != null ||
+      draftAttachments.length > 0 ||
+      draftBodyRanges.length > 0
+    ) {
+      return;
+    }
+
+    setIsFirstGroupTranslateSending(true);
+    setFirstGroupTranslateSendError(undefined);
+    try {
+      const translated = await window.IPC.translateMessage(
+        sourceText,
+        `send-${conversationId}-${Date.now()}`
+      );
+      if (!translated.trim()) {
+        throw new Error('本地翻译结果为空，原文未发送。');
+      }
+      sendMultiMediaMessage(conversationId, {
+        draftAttachments: [],
+        message: translated,
+        timestamp: Date.now(),
+        isViewOnce: false,
+      });
+      setLarge(false);
+    } catch (error) {
+      setFirstGroupTranslateSendError(
+        error instanceof Error ? error.message : '翻译失败，原文未发送。'
+      );
+    } finally {
+      setIsFirstGroupTranslateSending(false);
+    }
+  }, [
+    conversationId,
+    draftAttachments.length,
+    draftBodyRanges.length,
+    draftEditMessage,
+    draftText,
+    isDisabled,
+    isFirstGroupTranslateSending,
+    isSignalConversation,
+    sendMultiMediaMessage,
+  ]);
 
   const launchAttachmentPicker = useCallback((type?: 'media' | 'file') => {
     const inputRef = type === 'media' ? photoVideoInputRef : fileInputRef;
@@ -946,6 +1000,27 @@ export const CompositionArea = memo(function CompositionArea({
       <div className="CompositionArea__placeholder" />
       <div className="CompositionArea__button-cell">
         <div className={actionSlotClassName}>
+          {isSignalConversation &&
+            draftEditMessage == null &&
+            draftAttachments.length === 0 &&
+            draftBodyRanges.length === 0 &&
+            /[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff]/u.test(
+              String(draftText || '')
+            ) && (
+              <div className="CompositionArea__firstGroupTranslate">
+                <button
+                  type="button"
+                  className="CompositionArea__firstGroupTranslateSend"
+                  disabled={isDisabled || isFirstGroupTranslateSending}
+                  onClick={() => void handleFirstGroupTranslateAndSend()}
+                >
+                  {isFirstGroupTranslateSending ? '翻译中…' : '翻译并发送'}
+                </button>
+                {firstGroupTranslateSendError && (
+                  <span role="status">{firstGroupTranslateSendError}</span>
+                )}
+              </div>
+            )}
           <AxoIconButton.Root
             symbol="send-fill"
             variant="strong-primary"
