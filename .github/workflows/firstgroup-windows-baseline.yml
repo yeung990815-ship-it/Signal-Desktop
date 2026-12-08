@@ -66,6 +66,12 @@ jobs:
           ref: firstgroup/integration
           fetch-depth: 1
 
+      - name: Restore verified local AI payload
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/firstgroup-translategemma-smoke
+          key: firstgroup-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
+
       - name: Set up Signal build environment
         uses: ./.github/actions/setup
         with:
@@ -78,14 +84,19 @@ jobs:
       - name: Generate production assets
         run: pnpm run generate
 
+      - name: Stage verified local translation runtime and model
+        run: node scripts/prepare-local-ai-runtime.mjs
+        env:
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/firstgroup-translategemma-smoke
+
       - name: Check changed stylesheets
         run: pnpm exec stylelint stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss
 
       - name: Format changed source files
-        run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
+        run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
 
       - name: Verify source formatting
-        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
+        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/manifest.scss
 
       - name: Test isolated FirstGroup profile parsing
         run: pnpm run test-node -- --grep getFirstGroupProfile
