@@ -92,6 +92,11 @@
     color: variables.$color-accent-red;
   }
 
+  &-status {
+    color: variables.$color-gray-60;
+    font-size: 11px;
+  }
+
   &-button {
     @include mixins.button-reset;
     & {
