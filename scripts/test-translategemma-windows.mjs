@@ -97,13 +97,22 @@ await ensureDownload(MODEL_URL, MODEL_FILE, MODEL_SHA256, MODEL_BYTES);
 const extractDir = path.join(CACHE, 'engine');
 await fsp.rm(extractDir, { recursive: true, force: true });
 await fsp.mkdir(extractDir, { recursive: true });
-const extract = spawnSync('powershell.exe', [
-  '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-  `Expand-Archive -LiteralPath '${ENGINE_ZIP.replaceAll("'", "''")}' -DestinationPath '${extractDir.replaceAll("'", "''")}' -Force`
-], { encoding: 'utf8', windowsHide: true });
+const listing = spawnSync('tar.exe', ['-tf', ENGINE_ZIP], { encoding: 'utf8', windowsHide: true });
+if (listing.status !== 0) throw new Error(`Could not inspect llama.cpp archive: ${listing.stderr || listing.stdout}`);
+const serverEntries = listing.stdout.split(/\\r?\\n/).filter(line => /llama-server\\.exe$/i.test(line));
+console.log('llama-server archive entries:', serverEntries);
+if (serverEntries.length === 0) throw new Error('Verified llama.cpp archive does not contain llama-server.exe');
+
+const extractDir = path.join(CACHE, 'engine');
+await fsp.rm(extractDir, { recursive: true, force: true });
+await fsp.mkdir(extractDir, { recursive: true });
+const extract = spawnSync('tar.exe', ['-xf', ENGINE_ZIP, '-C', extractDir], { encoding: 'utf8', windowsHide: true });
 if (extract.status !== 0) throw new Error(`Could not extract llama.cpp runtime: ${extract.stderr || extract.stdout}`);
 const serverExe = findFile(extractDir, 'llama-server.exe');
-if (!serverExe) throw new Error('llama-server.exe missing from verified Windows runtime archive');
+if (!serverExe) {
+  console.log('Extracted top-level entries:', fs.readdirSync(extractDir));
+  throw new Error('llama-server.exe missing after extracting the verified Windows runtime archive');
+}
 
 const port = await freePort();
 const args = [
