@@ -574,7 +574,7 @@ async function startServer(
       throw error;
     }
   } finally {
-    await startLock.close().catch(() => undefined);
+    await startLock?.close().catch(() => undefined);
     await rm(startLockPath, { force: true });
   }
 }
