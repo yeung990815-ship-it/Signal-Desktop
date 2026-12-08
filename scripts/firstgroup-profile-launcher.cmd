@@ -1,7 +1,7 @@
 @echo off
 setlocal
 chcp 65001 >nul
-set "APP=%~dp0..\FirstGroup Signal.exe"
+set "APP=%~dp0..\signal-desktop.exe"
 
 if not exist "%APP%" (
   echo FirstGroup Signal.exe was not found next to the resources folder.
