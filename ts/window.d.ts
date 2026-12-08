@@ -153,6 +153,7 @@ export type IPCType = {
   setIsCallActive: (isCallActive: boolean) => void;
   getOptionalResourceData: (name: string) => Promise<Uint8Array<ArrayBuffer>>;
   getFreeDiskSpace: () => Promise<number>;
+  translateMessage: (text: string) => Promise<string>;
   preferencesChanged: () => void;
   bounceAppIconStart: (isCritical?: boolean) => void;
   bounceAppIconStop: () => void;
