@@ -125,6 +125,10 @@ jobs:
           if ($cmd -notmatch 'chcp 65001' -or $cmd -notmatch 'FirstGroup-Accounts.ps1') {
             throw 'The account launcher CMD wrapper is missing UTF-8 setup or the PowerShell entry point.'
           }
+          $launcher = Get-Content -LiteralPath 'tools/FirstGroup-Accounts.ps1' -Raw
+          if ($launcher -notmatch 'FirstGroup-Signal.exe') {
+            throw 'The account launcher does not target the configured FirstGroup-Signal.exe executable.'
+          }
 
       - name: Generate preload cache
         run: pnpm run build:preload-cache
@@ -141,7 +145,7 @@ jobs:
         env:
           DISABLE_INSPECT_FUSE: on
 
-      - name: Verify account launcher is packaged beside Signal.exe
+      - name: Verify account launcher is packaged beside FirstGroup-Signal.exe
         shell: pwsh
         run: |
           foreach ($name in @('FirstGroup-Accounts.ps1', 'FirstGroup-Accounts.cmd')) {
