@@ -9,7 +9,10 @@ import { ToastType } from '../../types/Toast.std.ts';
 import * as Errors from '../../types/errors.std.ts';
 import { createLogger } from '../../logging/log.std.ts';
 import { formatCountForLogging } from '../../logging/formatCountForLogging.std.ts';
-import type { IPCType } from '../../window.d.ts';
+import type {
+  FirstGroupTranslationProgressType,
+  IPCType,
+} from '../../window.d.ts';
 import { startUpdate, forceCheck } from '../../shims/updateIpc.sandbox.ts';
 import type { IpcResponseType as DesktopCapturerResponseType } from '../../util/desktopCapturer.preload.ts';
 import { promptOSAuth } from '../../util/promptOSAuth.sandbox.ts';
@@ -216,7 +219,12 @@ const IPC: IPCType = {
   getOptionalResourceData: name =>
     ipc.invoke('OptionalResourceService:getData', name),
   getFreeDiskSpace: () => ipc.invoke('get-free-disk-space'),
-  translateMessage: (text: string) => ipc.invoke('firstgroup:translate', text),
+  translateMessage: (text: string, requestId: string) =>
+    ipc.invoke('firstgroup:translate', text, requestId),
+  onTranslationProgress: listener =>
+    addIpcListener('firstgroup:translation-progress', (_event, progress) =>
+      listener(progress as FirstGroupTranslationProgressType)
+    ),
   preferencesChanged: () => ipc.send('preferences-changed'),
   bounceAppIconStart: (isCritical = false) =>
     ipc.send('bounce-app-icon-start', isCritical),
