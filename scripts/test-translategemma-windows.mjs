@@ -94,12 +94,9 @@ await fsp.mkdir(CACHE, { recursive: true });
 await ensureDownload(ENGINE_URL, ENGINE_ZIP, ENGINE_SHA256);
 await ensureDownload(MODEL_URL, MODEL_FILE, MODEL_SHA256, MODEL_BYTES);
 
-const extractDir = path.join(CACHE, 'engine');
-await fsp.rm(extractDir, { recursive: true, force: true });
-await fsp.mkdir(extractDir, { recursive: true });
 const listing = spawnSync('tar.exe', ['-tf', ENGINE_ZIP], { encoding: 'utf8', windowsHide: true });
 if (listing.status !== 0) throw new Error(`Could not inspect llama.cpp archive: ${listing.stderr || listing.stdout}`);
-const serverEntries = listing.stdout.split(/\\r?\\n/).filter(line => /llama-server\\.exe$/i.test(line));
+const serverEntries = listing.stdout.split(/\r?\n/).filter(line => /llama-server\.exe$/i.test(line));
 console.log('llama-server archive entries:', serverEntries);
 if (serverEntries.length === 0) throw new Error('Verified llama.cpp archive does not contain llama-server.exe');
 
