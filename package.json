@@ -668,6 +668,10 @@
       {
         "from": "scripts/firstgroup-profile-launcher.cmd",
         "to": "FirstGroup-Open-Profile.cmd"
+      },
+      {
+        "from": "build/runtime/local-ai",
+        "to": "local-ai"
       }
     ]
   },
