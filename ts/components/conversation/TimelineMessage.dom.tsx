@@ -173,6 +173,8 @@ export function TimelineMessage(props: Props): JSX.Element {
   const [firstGroupTranslationError, setFirstGroupTranslationError] = useState<
     string | undefined
   >();
+  const [firstGroupTranslationStatus, setFirstGroupTranslationStatus] =
+    useState<string | undefined>();
   const [isFirstGroupTranslationLoading, setIsFirstGroupTranslationLoading] =
     useState(false);
   const firstGroupTranslationInFlight = useRef(false);
@@ -185,18 +187,47 @@ export function TimelineMessage(props: Props): JSX.Element {
     firstGroupTranslationInFlight.current = true;
     setIsFirstGroupTranslationLoading(true);
     setFirstGroupTranslationError(undefined);
+    setFirstGroupTranslationStatus('正在准备本地翻译…');
+    const unsubscribe = window.IPC.onTranslationProgress(progress => {
+      if (progress.requestId !== id) {
+        return;
+      }
+      switch (progress.phase) {
+        case 'waiting':
+          setFirstGroupTranslationStatus('正在等待其他账号完成模型下载…');
+          break;
+        case 'downloading':
+          setFirstGroupTranslationStatus(
+            `正在下载本地翻译模型 ${progress.percent ?? 0}%`
+          );
+          break;
+        case 'verifying':
+          setFirstGroupTranslationStatus('正在校验翻译模型完整性…');
+          break;
+        case 'loading':
+          setFirstGroupTranslationStatus('正在加载本地翻译模型，首次加载可能需要几分钟…');
+          break;
+        case 'translating':
+          setFirstGroupTranslationStatus('正在进行本地翻译…');
+          break;
+        default:
+          break;
+      }
+    });
     try {
-      const result = await window.IPC.translateMessage(text);
+      const result = await window.IPC.translateMessage(text, id);
       setFirstGroupTranslation(result);
     } catch (error) {
       setFirstGroupTranslationError(
         error instanceof Error ? error.message : '本地翻译失败，请重试。'
       );
     } finally {
+      unsubscribe();
       firstGroupTranslationInFlight.current = false;
       setIsFirstGroupTranslationLoading(false);
+      setFirstGroupTranslationStatus(undefined);
     }
-  }, [isSignalConversation, text]);
+  }, [id, isSignalConversation, text]);
 
   useEffect(() => {
     if (!isSignalConversation || !text || Date.now() - timestamp > 120_000) {
@@ -561,6 +592,7 @@ export function TimelineMessage(props: Props): JSX.Element {
       {...props}
       firstGroupTranslation={firstGroupTranslation}
       firstGroupTranslationError={firstGroupTranslationError}
+      firstGroupTranslationStatus={firstGroupTranslationStatus}
       isFirstGroupTranslationLoading={isFirstGroupTranslationLoading}
       onFirstGroupTranslate={onFirstGroupTranslate}
       renderingContext="conversation/TimelineItem"
