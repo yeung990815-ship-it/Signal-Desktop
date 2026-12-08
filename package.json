@@ -673,7 +673,6 @@
     ],
     "extraResources": [
       {
-        {
         "from": "build/runtime/local-ai",
         "to": "local-ai"
       }
