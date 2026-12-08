@@ -6,7 +6,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$exe = Join-Path $PSScriptRoot 'Signal.exe'
+$exe = Join-Path $PSScriptRoot 'FirstGroup-Signal.exe'
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
   [System.Windows.Forms.MessageBox]::Show(
     "Signal.exe was not found beside this launcher. Reinstall FirstGroup Signal or place this launcher beside Signal.exe.",
