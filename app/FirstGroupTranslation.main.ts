@@ -4,11 +4,11 @@
 import { app, ipcMain } from 'electron';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { once } from 'node:events';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { join } from 'node:path';
 import net from 'node:net';
+import { cpus } from 'node:os';
 
 const PORT = 58473;
 const MODEL_FILE = 'translategemma-4b-it-Q4_K_M.gguf';
@@ -116,9 +116,7 @@ async function verifyModelFiles(): Promise<{
   // The build pipeline verifies the full SHA-256 before packaging. At runtime
   // check the GGUF header so every launch does not re-hash a 2.5 GB model.
   const header = Buffer.alloc(4);
-  const handle = await import('node:fs/promises').then(module =>
-    module.open(modelPath, 'r')
-  );
+  const handle = await open(modelPath, 'r');
   try {
     await handle.read(header, 0, 4, 0);
   } finally {
@@ -142,7 +140,7 @@ async function startServer(): Promise<void> {
   }
 
   const { serverExe, modelPath } = await verifyModelFiles();
-  const threads = Math.max(2, Math.min(6, (await import('node:os')).cpus().length - 1));
+  const threads = Math.max(2, Math.min(6, cpus().length - 1));
   const args = [
     '--model',
     modelPath,
