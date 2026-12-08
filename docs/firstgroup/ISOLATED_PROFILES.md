@@ -11,8 +11,8 @@ The supported multi-open strategy is one official Signal Desktop process per acc
 Start the installed Signal executable with a unique profile identifier:
 
 ```powershell
-& "C:\Program Files\FirstGroup Signal\Signal.exe" --firstgroup-profile=account-01
-& "C:\Program Files\FirstGroup Signal\Signal.exe" --firstgroup-profile=account-02
+& "C:\Program Files\FirstGroup Signal\signal-desktop.exe" --firstgroup-profile=account-01
+& "C:\Program Files\FirstGroup Signal\signal-desktop.exe" --firstgroup-profile=account-02
 ```
 
 The two processes use separate directories under:
