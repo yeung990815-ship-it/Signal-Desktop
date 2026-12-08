@@ -89,6 +89,9 @@ jobs:
         env:
           FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/firstgroup-translategemma-smoke
 
+      - name: Verify the large model is excluded from the installer payload
+        run: node scripts/test-firstgroup-local-ai-packaging.mjs
+
       - name: Verify staged installer runtime with real translation
         run: node scripts/test-translategemma-windows.mjs
         env:
@@ -99,10 +102,10 @@ jobs:
         run: pnpm exec stylelint stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss
 
       - name: Format changed source files
-        run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/manifest.scss
+        run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs scripts/test-firstgroup-local-ai-packaging.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/manifest.scss
 
       - name: Verify source formatting
-        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/manifest.scss
+        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs scripts/test-firstgroup-local-ai-packaging.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/manifest.scss
 
       - name: Test isolated FirstGroup profile parsing
         run: pnpm run test-node -- --grep getFirstGroupProfile
@@ -121,6 +124,9 @@ jobs:
         run: pnpm run build:release --win nsis --publish=never
         env:
           DISABLE_INSPECT_FUSE: on
+
+      - name: Verify packaged local translation runtime
+        run: node scripts/test-firstgroup-local-ai-packaging.mjs --packaged
 
       - name: Verify Windows installer and print SHA-256
         shell: pwsh
