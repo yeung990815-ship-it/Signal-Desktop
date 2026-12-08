@@ -253,6 +253,11 @@ async function ensureModel(
         'utf8'
       );
     } catch (error) {
+      if (lockHandle) {
+        await lockHandle.close().catch(() => undefined);
+        lockHandle = undefined;
+        await rm(lockPath, { force: true });
+      }
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
         throw error;
       }
@@ -447,6 +452,17 @@ async function startServer(
 
   const { serverExe } = await verifyRuntimeFiles();
   const modelPath = await ensureModel(sender, requestId);
+
+  // Another profile may have completed the shared model download and started
+  // the shared local server while this profile waited for the model lock.
+  if (await isHealthy()) {
+    return;
+  }
+  if (await isPortOpen()) {
+    await waitForHealth(8 * 60 * 1000);
+    return;
+  }
+
   const threads = Math.max(2, Math.min(6, cpus().length - 1));
   const args = [
     '--model',
