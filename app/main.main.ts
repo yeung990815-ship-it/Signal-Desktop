@@ -73,6 +73,7 @@ import {
 // Very important to put before the single instance check, since it is based on the
 //   userData directory. (see requestSingleInstanceLock below)
 import * as userConfig from './user_config.main.ts';
+import './FirstGroupTranslation.main.ts';
 
 // We generally want to pull in our own modules after this point, after the user
 //   data directory has been set.
