@@ -392,11 +392,15 @@ export const CompositionArea = memo(function CompositionArea({
   const [isShareContactDialogOpen, setIsShareContactDialogOpen] =
     useState(false);
   const inputApiRef = useRef<InputApi | null>(null);
+  const firstGroupTranslateRequestIdRef = useRef<string>();
   const fileInputRef = useRef<null | HTMLInputElement>(null);
   const photoVideoInputRef = useRef<null | HTMLInputElement>(null);
 
   useEffect(() => {
     return window.IPC.onFirstGroupTranslationProgress(progress => {
+      if (progress.requestId !== firstGroupTranslateRequestIdRef.current) {
+        return;
+      }
       const labels = {
         waiting: '等待翻译引擎…',
         downloading: '正在下载翻译模型',
@@ -505,10 +509,12 @@ export const CompositionArea = memo(function CompositionArea({
     setIsFirstGroupTranslateSending(true);
     setFirstGroupTranslateSendError(undefined);
     setFirstGroupTranslateProgress('正在准备本地翻译…');
+    const requestId = `send-${conversationId}-${Date.now()}`;
+    firstGroupTranslateRequestIdRef.current = requestId;
     try {
       const translated = await window.IPC.firstGroupTranslate(
         sourceText,
-        `send-${conversationId}-${Date.now()}`
+        requestId
       );
       if (!translated.trim()) {
         throw new Error('本地翻译结果为空，原文未发送。');
@@ -525,6 +531,7 @@ export const CompositionArea = memo(function CompositionArea({
         error instanceof Error ? error.message : '翻译失败，原文未发送。'
       );
     } finally {
+      firstGroupTranslateRequestIdRef.current = undefined;
       setIsFirstGroupTranslateSending(false);
       setFirstGroupTranslateProgress(undefined);
     }
