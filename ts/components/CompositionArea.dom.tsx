@@ -384,6 +384,7 @@ export const CompositionArea = memo(function CompositionArea({
   const [large, setLarge] = useState(false);
   const [isFirstGroupTranslateSending, setIsFirstGroupTranslateSending] = useState(false);
   const [firstGroupTranslateSendError, setFirstGroupTranslateSendError] = useState<string>();
+  const [firstGroupTranslateProgress, setFirstGroupTranslateProgress] = useState<string>();
   const [attachmentToEdit, setAttachmentToEdit] = useState<
     AttachmentDraftType | undefined
   >();
@@ -393,6 +394,23 @@ export const CompositionArea = memo(function CompositionArea({
   const inputApiRef = useRef<InputApi | null>(null);
   const fileInputRef = useRef<null | HTMLInputElement>(null);
   const photoVideoInputRef = useRef<null | HTMLInputElement>(null);
+
+  useEffect(() => {
+    return window.IPC.onFirstGroupTranslationProgress(progress => {
+      const labels = {
+        waiting: '等待翻译引擎…',
+        downloading: '正在下载翻译模型',
+        verifying: '正在校验翻译模型…',
+        loading: '正在加载翻译模型…',
+        translating: '正在翻译…',
+      } as const;
+      const percent =
+        typeof progress.percent === 'number'
+          ? ` ${progress.percent}%`
+          : '';
+      setFirstGroupTranslateProgress(`${labels[progress.phase]}${percent}`);
+    });
+  }, []);
 
   const handleForceSend = useCallback(() => {
     setLarge(false);
@@ -486,6 +504,7 @@ export const CompositionArea = memo(function CompositionArea({
 
     setIsFirstGroupTranslateSending(true);
     setFirstGroupTranslateSendError(undefined);
+    setFirstGroupTranslateProgress('正在准备本地翻译…');
     try {
       const translated = await window.IPC.firstGroupTranslate(
         sourceText,
@@ -507,6 +526,7 @@ export const CompositionArea = memo(function CompositionArea({
       );
     } finally {
       setIsFirstGroupTranslateSending(false);
+      setFirstGroupTranslateProgress(undefined);
     }
   }, [
     conversationId,
@@ -1010,7 +1030,7 @@ export const CompositionArea = memo(function CompositionArea({
                   disabled={isDisabled || isFirstGroupTranslateSending}
                   onClick={() => void handleFirstGroupTranslateAndSend()}
                 >
-                  {isFirstGroupTranslateSending ? '翻译中…' : '翻译并发送'}
+                  {isFirstGroupTranslateSending ? firstGroupTranslateProgress || '翻译中…' : '翻译并发送'}
                 </button>
                 {firstGroupTranslateSendError && (
                   <span role="status">{firstGroupTranslateSendError}</span>
