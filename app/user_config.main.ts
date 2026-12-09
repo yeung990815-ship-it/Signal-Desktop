@@ -9,7 +9,10 @@ import { start } from './base_config.node.ts';
 import config from './config.main.ts';
 import * as Errors from '../ts/types/errors.std.ts';
 import OS from '../ts/util/os/osMain.node.ts';
-import { getFirstGroupProfile } from '../ts/util/firstGroupProfile.std.ts';
+import {
+  getFirstGroupProfile,
+  getFirstGroupProfileUserDataPath,
+} from '../ts/util/firstGroupProfile.std.ts';
 
 let userData: string | undefined;
 const firstGroupProfile = getFirstGroupProfile(process.argv);
@@ -19,9 +22,8 @@ if (process.env.SIGNAL_TEST_INFRA_TEST) {
   // oxlint-disable-next-line no-console
   console.info('skipping user data override for test');
 } else if (firstGroupProfile !== undefined) {
-  userData = join(
+  userData = getFirstGroupProfileUserDataPath(
     app.getPath('appData'),
-    'FirstGroup Signal Profiles',
     firstGroupProfile
   );
 } else if (config.has('storagePath')) {
