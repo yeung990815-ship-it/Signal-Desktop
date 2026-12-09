@@ -58,8 +58,9 @@ describe('getFirstGroupProfile', () => {
     const first = getFirstGroupProfile(['signal.exe', '--firstgroup-profile=team_a']);
     const second = getFirstGroupProfile(['signal.exe', '--firstgroup-profile=team_b']);
 
-    assert.isString(first);
-    assert.isString(second);
+    if (!first || !second) {
+      throw new Error('Expected both profile IDs to be parsed');
+    }
     const firstPath = getFirstGroupProfileUserDataPath(appData, first);
     const secondPath = getFirstGroupProfileUserDataPath(appData, second);
 
