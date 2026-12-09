@@ -1,0 +1,200 @@
+# Copyright 2026 FirstGroup contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: FirstGroup Windows Baseline
+
+on:
+  push:
+    branches:
+      - firstgroup/integration
+    paths:
+      - '.github/workflows/firstgroup-windows-baseline.yml'
+      - 'app/**'
+      - 'ts/**'
+      - 'packages/**'
+      - 'build/**'
+      - 'config/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'rolldown.config.ts'
+      - 'stylesheets/**'
+      - 'protos/**'
+      - 'scripts/**'
+      - 'tools/**'
+      - 'docs/firstgroup/**'
+      - 'README.md'
+      - '.github/actions/setup/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firstgroup-windows-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  translategemma-smoke:
+    name: Real Windows TranslateGemma inference
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout FirstGroup source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: firstgroup/integration
+          fetch-depth: 1
+
+      - name: Cache verified local model and llama.cpp runtime
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/firstgroup-translategemma-smoke
+          key: firstgroup-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
+
+      - name: Run real CPU translation tests
+        run: node scripts/test-translategemma-windows.mjs
+        env:
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/firstgroup-translategemma-smoke
+
+  windows-baseline:
+    needs: translategemma-smoke
+    name: Windows x64 baseline build
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout pinned integration branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: firstgroup/integration
+          fetch-depth: 1
+
+      - name: Restore verified local AI payload
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/firstgroup-translategemma-smoke
+          key: firstgroup-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
+
+      - name: Set up Signal build environment
+        uses: ./.github/actions/setup
+        with:
+          cache-electron-builder: true
+          install-electron: true
+
+      - name: Prepare beta build metadata
+        run: pnpm run prepare-beta-build
+
+      - name: Generate production assets
+        run: pnpm run generate
+
+      - name: Type-check the complete application
+        run: pnpm run check:types
+
+      - name: Stage verified local translation engine (model downloads on first use)
+        run: node scripts/prepare-local-ai-runtime.mjs
+        env:
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/firstgroup-translategemma-smoke
+
+      - name: Verify the large model is excluded from the installer payload
+        run: node scripts/test-firstgroup-local-ai-packaging.mjs
+
+      - name: Verify staged installer runtime with real translation
+        run: node scripts/test-translategemma-windows.mjs
+        env:
+          FIRSTGROUP_RUNTIME_ROOT: ${{ github.workspace }}/build/runtime/local-ai
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/firstgroup-translategemma-smoke
+
+      - name: Check changed stylesheets
+        run: pnpm exec stylelint stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/components/CompositionArea.scss
+
+      - name: Format changed source files
+        run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts ts/util/firstGroupModelDownload.std.ts ts/test-node/util/firstGroupModelDownload_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs scripts/test-firstgroup-local-ai-packaging.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx ts/components/CompositionArea.dom.tsx ts/state/ducks/mediaGallery.preload.ts ts/state/smart/AllMedia.preload.tsx ts/components/conversation/media-gallery/MediaGallery.dom.tsx ts/test-node/state/ducks/mediaGallery_test.preload.ts package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/components/CompositionArea.scss stylesheets/manifest.scss
+
+      - name: Verify source formatting
+        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs scripts/test-firstgroup-local-ai-packaging.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx ts/components/CompositionArea.dom.tsx ts/state/ducks/mediaGallery.preload.ts ts/state/smart/AllMedia.preload.tsx ts/components/conversation/media-gallery/MediaGallery.dom.tsx ts/test-node/state/ducks/mediaGallery_test.preload.ts package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/components/CompositionArea.scss stylesheets/manifest.scss
+
+      - name: Test isolated FirstGroup profile parsing
+        shell: pwsh
+        run: |
+          pnpm run test-node -- --grep 'getFirstGroupProfile'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run test-node -- --grep 'parseContentRangeHeader'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run test-node -- --grep 'mediaGallery'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate the Windows account launcher
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tools/FirstGroup-Accounts.ps1'), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List | Out-String | Write-Error
+          }
+          $cmd = Get-Content -LiteralPath 'tools/FirstGroup-Accounts.cmd' -Raw
+          if ($cmd -notmatch 'chcp 65001' -or $cmd -notmatch 'FirstGroup-Accounts.ps1') {
+            throw 'The account launcher CMD wrapper is missing UTF-8 setup or the PowerShell entry point.'
+          }
+          $launcher = Get-Content -LiteralPath 'tools/FirstGroup-Accounts.ps1' -Raw
+          if ($launcher -notmatch 'FirstGroup-Signal.exe') {
+            throw 'The account launcher does not target the configured FirstGroup-Signal.exe executable.'
+          }
+
+      - name: Generate preload cache
+        run: pnpm run build:preload-cache
+        env:
+          ARTIFACTS_DIR: artifacts/win
+
+      - name: Disable upstream publisher signing for unsigned baseline
+        shell: bash
+        run: |
+          node -e "const fs=require('node:fs'); const p=JSON.parse(fs.readFileSync('package.json','utf8')); delete p.build.win.signtoolOptions.certificateSha1; delete p.build.win.signtoolOptions.certificateSubjectName; delete p.build.win.signtoolOptions.publisherName; fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\\n');"
+
+      - name: Build unsigned Windows NSIS installer
+        run: pnpm run build:release --win nsis --publish=never
+        env:
+          DISABLE_INSPECT_FUSE: on
+
+      - name: Verify account launcher is packaged beside FirstGroup-Signal.exe
+        shell: pwsh
+        run: |
+          foreach ($name in @('FirstGroup-Accounts.ps1', 'FirstGroup-Accounts.cmd')) {
+            $path = Join-Path 'release/win-unpacked' $name
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Packaged account launcher file is missing: $name"
+            }
+          }
+
+      - name: Verify packaged local translation runtime
+        run: node scripts/test-firstgroup-local-ai-packaging.mjs --packaged
+
+      - name: Verify Windows installer and write SHA-256 manifest
+        shell: pwsh
+        run: |
+          $installers = @(Get-ChildItem -Path release -Filter *.exe -File)
+          if ($installers.Count -eq 0) {
+            throw "No Windows installer was produced."
+          }
+          $manifest = @()
+          foreach ($installer in $installers) {
+            if ($installer.Length -le 0) {
+              throw ("Installer is empty: " + $installer.FullName)
+            }
+            $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
+            $manifest += "$hash  $($installer.Name)"
+            Write-Host ("Installer: " + $installer.FullName)
+            Write-Host ("SHA256: " + $hash)
+            Write-Host ("Bytes: " + $installer.Length)
+          }
+          $manifest | Set-Content -LiteralPath 'release/FirstGroup-Signal-SHA256.txt' -Encoding ascii
+
+      - name: Upload FirstGroup Windows installer and checksum
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: firstgroup-signal-windows-x64-installer-${{ github.sha }}
+          path: |
+            release/*.exe
+            release/FirstGroup-Signal-SHA256.txt
+          if-no-files-found: error
+          retention-days: 14
