@@ -58,6 +58,7 @@ export type MediaGalleryStateType = ReadonlyDeep<{
   sortOrder: MediaSortOrderType;
   conversationId: string | undefined;
   pendingInitialLoadRequestId: number | undefined;
+  pendingInitialLoadConversationId: string | undefined;
   haveOldestMedia: boolean;
   haveOldestAudio: boolean;
   haveOldestLink: boolean;
@@ -103,6 +104,7 @@ type SetLoadingActionType = ReadonlyDeep<{
   payload: {
     loading: boolean;
     initialLoadRequestId?: number;
+    initialLoadConversationId?: string;
   };
 }>;
 type SetTabActionType = ReadonlyDeep<{
@@ -358,7 +360,11 @@ function initialLoad(
     const requestId = ++latestInitialLoadRequest;
     dispatch({
       type: SET_LOADING,
-      payload: { loading: true, initialLoadRequestId: requestId },
+      payload: {
+        loading: true,
+        initialLoadRequestId: requestId,
+        initialLoadConversationId: conversationId,
+      },
     });
 
     const {
@@ -562,6 +568,7 @@ export function getEmptyState(): MediaGalleryStateType {
     sortOrder: 'date',
     conversationId: undefined,
     pendingInitialLoadRequestId: undefined,
+    pendingInitialLoadConversationId: undefined,
     haveOldestDocument: false,
     haveOldestMedia: false,
     haveOldestAudio: false,
@@ -586,6 +593,9 @@ export function reducer(
       loading,
       pendingInitialLoadRequestId:
         action.payload.initialLoadRequestId ?? state.pendingInitialLoadRequestId,
+      pendingInitialLoadConversationId:
+        action.payload.initialLoadConversationId ??
+        state.pendingInitialLoadConversationId,
     };
   }
 
@@ -601,6 +611,7 @@ export function reducer(
       loading: false,
       conversationId: payload.conversationId,
       pendingInitialLoadRequestId: undefined,
+      pendingInitialLoadConversationId: undefined,
       haveOldestMedia: payload.media.length === 0,
       haveOldestAudio: payload.audio.length === 0,
       haveOldestLink: payload.links.length === 0,
@@ -789,8 +800,31 @@ export function reducer(
   }
 
   if (action.type === CONVERSATION_UNLOADED) {
-    // Clearing the pending request ID prevents an older database read from
-    // repopulating the gallery after this conversation has been unloaded.
+    const unloadedConversationId = action.payload.conversationId;
+    const isLoadedConversation =
+      state.conversationId === unloadedConversationId;
+    const isPendingConversation =
+      state.pendingInitialLoadConversationId === unloadedConversationId;
+
+    if (!isLoadedConversation && !isPendingConversation) {
+      return state;
+    }
+
+    // An unrelated conversation can unload while a new gallery is loading.
+    // Clear the old gallery without invalidating that newer request.
+    if (isLoadedConversation && !isPendingConversation) {
+      return {
+        ...getEmptyState(),
+        sortOrder: state.sortOrder,
+        pendingInitialLoadRequestId: state.pendingInitialLoadRequestId,
+        pendingInitialLoadConversationId:
+          state.pendingInitialLoadConversationId,
+        loading: state.loading,
+      };
+    }
+
+    // If the unloaded conversation owns the pending request, invalidate it so
+    // its eventual database result cannot repopulate the gallery.
     return getEmptyState();
   }
 
