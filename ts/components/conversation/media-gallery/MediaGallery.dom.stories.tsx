@@ -31,6 +31,7 @@ const createProps = (overrideProps: Partial<Props> = {}): Props => ({
   i18n,
 
   conversationId: '123',
+  loadedConversationId: undefined,
   haveOldestMedia: overrideProps.haveOldestMedia || false,
   haveOldestAudio: overrideProps.haveOldestAudio || false,
   haveOldestLink: overrideProps.haveOldestLink || false,
