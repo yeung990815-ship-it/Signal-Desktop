@@ -114,10 +114,14 @@ jobs:
         run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs scripts/test-firstgroup-local-ai-packaging.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx ts/components/CompositionArea.dom.tsx ts/state/ducks/mediaGallery.preload.ts ts/state/smart/AllMedia.preload.tsx ts/components/conversation/media-gallery/MediaGallery.dom.tsx ts/test-node/state/ducks/mediaGallery_test.preload.ts package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/components/CompositionArea.scss stylesheets/manifest.scss
 
       - name: Test isolated FirstGroup profile parsing
+        shell: pwsh
         run: |
-          pnpm run test-node -- --grep getFirstGroupProfile
-          pnpm run test-node -- --grep parseContentRangeHeader
-          pnpm run test-node -- --grep mediaGallery
+          pnpm run test-node -- --grep 'getFirstGroupProfile'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run test-node -- --grep 'parseContentRangeHeader'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run test-node -- --grep 'mediaGallery'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Validate the Windows account launcher
         shell: pwsh
