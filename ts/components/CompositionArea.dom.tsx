@@ -511,7 +511,7 @@ export const CompositionArea = memo(function CompositionArea({
   }, [
     conversationId,
     draftAttachments.length,
-    draftBodyRanges.length,
+    draftBodyRanges?.length ?? 0,
     draftEditMessage,
     draftText,
     isDisabled,
