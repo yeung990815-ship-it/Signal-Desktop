@@ -28,6 +28,7 @@ describe('both/state/ducks/mediaGallery', () => {
     const state = {
       ...getEmptyState(),
       pendingInitialLoadRequestId: 2,
+      pendingInitialLoadConversationId: 'conversation-new',
     };
 
     const result = reducer(state, getInitialLoadAction(1));
@@ -39,6 +40,7 @@ describe('both/state/ducks/mediaGallery', () => {
     const state = {
       ...getEmptyState(),
       pendingInitialLoadRequestId: 2,
+      pendingInitialLoadConversationId: 'conversation-new',
     };
 
     const result = reducer(state, getInitialLoadAction(2));
@@ -52,6 +54,7 @@ describe('both/state/ducks/mediaGallery', () => {
     const state = {
       ...getEmptyState(),
       pendingInitialLoadRequestId: 2,
+      pendingInitialLoadConversationId: 'conversation-new',
     };
     const unloaded = reducer(state, {
       type: 'CONVERSATION_UNLOADED',
@@ -62,18 +65,59 @@ describe('both/state/ducks/mediaGallery', () => {
 
     assert.isUndefined(result.conversationId);
     assert.isUndefined(result.pendingInitialLoadRequestId);
+    assert.isUndefined(result.pendingInitialLoadConversationId);
     assert.strictEqual(result, unloaded);
+  });
+
+  it('ignores unload events for conversations outside the current gallery', () => {
+    const state = {
+      ...getEmptyState(),
+      conversationId: 'conversation-current',
+      pendingInitialLoadRequestId: 3,
+      pendingInitialLoadConversationId: 'conversation-next',
+    };
+
+    const result = reducer(state, {
+      type: 'CONVERSATION_UNLOADED',
+      payload: { conversationId: 'conversation-background' },
+    } as never);
+
+    assert.strictEqual(result, state);
+  });
+
+  it('preserves a newer pending load when the previous conversation unloads', () => {
+    const state = {
+      ...getEmptyState(),
+      conversationId: 'conversation-old',
+      pendingInitialLoadRequestId: 3,
+      pendingInitialLoadConversationId: 'conversation-new',
+    };
+
+    const result = reducer(state, {
+      type: 'CONVERSATION_UNLOADED',
+      payload: { conversationId: 'conversation-old' },
+    } as never);
+
+    assert.isUndefined(result.conversationId);
+    assert.strictEqual(result.pendingInitialLoadRequestId, 3);
+    assert.strictEqual(
+      result.pendingInitialLoadConversationId,
+      'conversation-new'
+    );
+    assert.isTrue(result.loading);
   });
 
   it('invalidates a pending initial load when the sort order changes', () => {
     const state = {
       ...getEmptyState(),
       pendingInitialLoadRequestId: 2,
+      pendingInitialLoadConversationId: 'conversation-new',
     };
 
     const result = reducer(state, actions.setSortOrder('size'));
 
     assert.isUndefined(result.pendingInitialLoadRequestId);
+    assert.isUndefined(result.pendingInitialLoadConversationId);
     assert.strictEqual(result.sortOrder, 'size');
   });
 });
