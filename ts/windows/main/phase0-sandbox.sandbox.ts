@@ -52,6 +52,12 @@ function addIpcListener(
 }
 
 const IPC: IPCType = {
+  firstGroupTranslate: (text, requestId) =>
+    ipc.invoke('firstgroup:translate', text, requestId),
+  onFirstGroupTranslationProgress: listener =>
+    addIpcListener('firstgroup:translation-progress', (_event, progress) => {
+      listener(progress as FirstGroupTranslationProgressType);
+    }),
   addSetupMenuItems: () => ipc.send('add-setup-menu-items'),
   clearAllWindowsNotifications: async () => {
     log.info('show window');
