@@ -74,4 +74,13 @@ describe('getFirstGroupProfile', () => {
     const profile = getFirstGroupProfile(['signal.exe']);
     assert.isUndefined(profile);
   });
+
+  it('rejects unsafe profile IDs when resolving a data directory', () => {
+    for (const profile of ['../outside', 'account/name', 'UPPERCASE', '']) {
+      assert.throws(
+        () => getFirstGroupProfileUserDataPath('C:/Users/Employee/AppData/Roaming', profile),
+        /Invalid FirstGroup profile ID/
+      );
+    }
+  });
 });
