@@ -383,8 +383,8 @@ export const CompositionArea = memo(function CompositionArea({
   const [dirty, setDirty] = useState(false);
   const [large, setLarge] = useState(false);
   const [isFirstGroupTranslateSending, setIsFirstGroupTranslateSending] = useState(false);
-  const [firstGroupTranslateSendError, setFirstGroupTranslateSendError] = useState<string>();
-  const [firstGroupTranslateProgress, setFirstGroupTranslateProgress] = useState<string>();
+  const [firstGroupTranslateSendError, setFirstGroupTranslateSendError] = useState<string | undefined>(undefined);
+  const [firstGroupTranslateProgress, setFirstGroupTranslateProgress] = useState<string | undefined>(undefined);
   const [attachmentToEdit, setAttachmentToEdit] = useState<
     AttachmentDraftType | undefined
   >();
@@ -392,7 +392,7 @@ export const CompositionArea = memo(function CompositionArea({
   const [isShareContactDialogOpen, setIsShareContactDialogOpen] =
     useState(false);
   const inputApiRef = useRef<InputApi | null>(null);
-  const firstGroupTranslateRequestIdRef = useRef<string>();
+  const firstGroupTranslateRequestIdRef = useRef<string | undefined>(undefined);
   const fileInputRef = useRef<null | HTMLInputElement>(null);
   const photoVideoInputRef = useRef<null | HTMLInputElement>(null);
 
