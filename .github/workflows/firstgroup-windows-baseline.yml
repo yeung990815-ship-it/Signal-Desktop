@@ -1,4 +1,5 @@
 # Copyright 2026 FirstGroup contributors
+# Manual dispatch is also exposed from the repository default branch.
 # SPDX-License-Identifier: AGPL-3.0-only
 
 name: FirstGroup Windows Baseline
