@@ -169,23 +169,32 @@ jobs:
       - name: Verify packaged local translation runtime
         run: node scripts/test-firstgroup-local-ai-packaging.mjs --packaged
 
-      - name: Verify Windows installer and print SHA-256
+      - name: Verify Windows installer and write SHA-256 manifest
         shell: pwsh
         run: |
           $installers = @(Get-ChildItem -Path release -Filter *.exe -File)
           if ($installers.Count -eq 0) {
             throw "No Windows installer was produced."
           }
+          $manifest = @()
           foreach ($installer in $installers) {
-            Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256 | Format-List
+            if ($installer.Length -le 0) {
+              throw ("Installer is empty: " + $installer.FullName)
+            }
+            $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
+            $manifest += "$hash  $($installer.Name)"
             Write-Host ("Installer: " + $installer.FullName)
+            Write-Host ("SHA256: " + $hash)
             Write-Host ("Bytes: " + $installer.Length)
           }
+          $manifest | Set-Content -LiteralPath 'release/FirstGroup-Signal-SHA256.txt' -Encoding ascii
 
-      - name: Upload FirstGroup Windows installer
+      - name: Upload FirstGroup Windows installer and checksum
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: firstgroup-signal-windows-x64-installer-${{ github.sha }}
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/FirstGroup-Signal-SHA256.txt
           if-no-files-found: error
           retention-days: 14
