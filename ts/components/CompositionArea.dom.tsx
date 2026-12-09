@@ -1041,25 +1041,7 @@ export const CompositionArea = memo(function CompositionArea({
       <div className="CompositionArea__placeholder" />
       <div className="CompositionArea__button-cell">
         <div className={actionSlotClassName}>
-          {isSignalConversation &&
-            draftEditMessage == null &&
-            draftAttachments.length === 0 &&
-            (draftBodyRanges?.length ?? 0) === 0 &&
-            String(draftText || '').trim() && (
-              <div className="CompositionArea__firstGroupTranslate">
-                <button
-                  type="button"
-                  className="CompositionArea__firstGroupTranslateSend"
-                  disabled={isDisabled || isFirstGroupTranslateSending}
-                  onClick={() => void handleFirstGroupTranslateAndSend()}
-                >
-                  {isFirstGroupTranslateSending ? firstGroupTranslateProgress || '翻译中…' : '翻译并发送'}
-                </button>
-                {firstGroupTranslateSendError && (
-                  <span role="status">{firstGroupTranslateSendError}</span>
-                )}
-              </div>
-            )}
+          {firstGroupTranslateButtonFragment}
           <AxoIconButton.Root
             symbol="send-fill"
             variant="strong-primary"
