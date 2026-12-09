@@ -3,7 +3,10 @@
 
 import { assert } from 'chai';
 
-import { getFirstGroupProfile } from '../../util/firstGroupProfile.std.ts';
+import {
+  getFirstGroupProfile,
+  getFirstGroupProfileUserDataPath,
+} from '../../util/firstGroupProfile.std.ts';
 
 describe('getFirstGroupProfile', () => {
   it('reads an equals-form profile argument', () => {
@@ -48,5 +51,26 @@ describe('getFirstGroupProfile', () => {
       () => getFirstGroupProfile(['signal.exe', '--firstgroup-profile']),
       /Missing value/
     );
+  });
+
+  it('resolves distinct isolated data directories for separate profiles', () => {
+    const appData = 'C:/Users/Employee/AppData/Roaming';
+    const first = getFirstGroupProfile(['signal.exe', '--firstgroup-profile=team_a']);
+    const second = getFirstGroupProfile(['signal.exe', '--firstgroup-profile=team_b']);
+
+    assert.isString(first);
+    assert.isString(second);
+    const firstPath = getFirstGroupProfileUserDataPath(appData, first);
+    const secondPath = getFirstGroupProfileUserDataPath(appData, second);
+
+    assert.notStrictEqual(firstPath, secondPath);
+    assert.include(firstPath, 'FirstGroup Signal Profiles');
+    assert.include(firstPath, 'team_a');
+    assert.include(secondPath, 'team_b');
+  });
+
+  it('keeps the default profile path outside the named profile resolver', () => {
+    const profile = getFirstGroupProfile(['signal.exe']);
+    assert.isUndefined(profile);
   });
 });
