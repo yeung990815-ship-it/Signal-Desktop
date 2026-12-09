@@ -1013,6 +1013,29 @@ export const CompositionArea = memo(function CompositionArea({
       </div>
     );
 
+  const firstGroupTranslateButtonFragment =
+    isSignalConversation &&
+    draftEditMessage == null &&
+    draftAttachments.length === 0 &&
+    (draftBodyRanges?.length ?? 0) === 0 &&
+    String(draftText || '').trim() ? (
+      <div className="CompositionArea__firstGroupTranslate">
+        <button
+          type="button"
+          className="CompositionArea__firstGroupTranslateSend"
+          disabled={isDisabled || isFirstGroupTranslateSending}
+          onClick={() => void handleFirstGroupTranslateAndSend()}
+        >
+          {isFirstGroupTranslateSending
+            ? firstGroupTranslateProgress || '翻译中…'
+            : '翻译并发送'}
+        </button>
+        {firstGroupTranslateSendError && (
+          <span role="status">{firstGroupTranslateSendError}</span>
+        )}
+      </div>
+    ) : null;
+
   const sendButtonFragment = !draftEditMessage ? (
     <>
       <div className="CompositionArea__placeholder" />
@@ -1520,6 +1543,7 @@ export const CompositionArea = memo(function CompositionArea({
         )}
         {!isViewOnceActive && !large && (
           <>
+            {firstGroupTranslateButtonFragment}
             {!dirty ? micButtonFragment : null}
             {editMessageFragment}
             {composerAddMenuButton}
