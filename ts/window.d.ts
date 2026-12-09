@@ -49,6 +49,10 @@ export type FirstGroupTranslationProgressType = Readonly<{
 }>;
 
 export type IPCType = {
+  firstGroupTranslate: (text: string, requestId: string) => Promise<string>;
+  onFirstGroupTranslationProgress: (
+    listener: (progress: FirstGroupTranslationProgressType) => void
+  ) => Unsubscribe;
   addSetupMenuItems: () => void;
   clearAllWindowsNotifications: () => Promise<void>;
   closeAbout: () => void;
