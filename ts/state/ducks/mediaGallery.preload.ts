@@ -57,6 +57,7 @@ export type MediaGalleryStateType = ReadonlyDeep<{
   tab: MediaTabType;
   sortOrder: MediaSortOrderType;
   conversationId: string | undefined;
+  pendingInitialLoadRequestId: number | undefined;
   haveOldestMedia: boolean;
   haveOldestAudio: boolean;
   haveOldestLink: boolean;
@@ -80,6 +81,7 @@ type InitialLoadActionType = ReadonlyDeep<{
   type: typeof INITIAL_LOAD;
   payload: {
     conversationId: string;
+    requestId: number;
     media: ReadonlyArray<MediaItemType>;
     audio: ReadonlyArray<MediaItemType>;
     links: ReadonlyArray<LinkPreviewMediaItemType>;
@@ -100,6 +102,7 @@ type SetLoadingActionType = ReadonlyDeep<{
   type: typeof SET_LOADING;
   payload: {
     loading: boolean;
+    initialLoadRequestId?: number;
   };
 }>;
 type SetTabActionType = ReadonlyDeep<{
@@ -355,7 +358,7 @@ function initialLoad(
     const requestId = ++latestInitialLoadRequest;
     dispatch({
       type: SET_LOADING,
-      payload: { loading: true },
+      payload: { loading: true, initialLoadRequestId: requestId },
     });
 
     const {
@@ -408,6 +411,7 @@ function initialLoad(
       type: INITIAL_LOAD,
       payload: {
         conversationId,
+        requestId,
         media,
         audio,
         links,
@@ -557,6 +561,7 @@ export function getEmptyState(): MediaGalleryStateType {
     tab: 'media',
     sortOrder: 'date',
     conversationId: undefined,
+    pendingInitialLoadRequestId: undefined,
     haveOldestDocument: false,
     haveOldestMedia: false,
     haveOldestAudio: false,
@@ -579,17 +584,23 @@ export function reducer(
     return {
       ...state,
       loading,
+      pendingInitialLoadRequestId:
+        action.payload.initialLoadRequestId ?? state.pendingInitialLoadRequestId,
     };
   }
 
   if (action.type === INITIAL_LOAD) {
     const { payload } = action;
+    if (state.pendingInitialLoadRequestId !== payload.requestId) {
+      return state;
+    }
 
     return {
       tab: 'media',
       sortOrder: state.sortOrder,
       loading: false,
       conversationId: payload.conversationId,
+      pendingInitialLoadRequestId: undefined,
       haveOldestMedia: payload.media.length === 0,
       haveOldestAudio: payload.audio.length === 0,
       haveOldestLink: payload.links.length === 0,
@@ -632,9 +643,6 @@ export function reducer(
 
   if (action.type === SET_SORT_ORDER) {
     const { sortOrder } = action.payload;
-    // Any in-flight initial load used the previous ordering and must be ignored.
-    latestInitialLoadRequest += 1;
-
     return {
       ...getEmptyState(),
       loading: true,
@@ -781,8 +789,8 @@ export function reducer(
   }
 
   if (action.type === CONVERSATION_UNLOADED) {
-    // Do not allow a pending database read to repopulate an unloaded gallery.
-    latestInitialLoadRequest += 1;
+    // Clearing the pending request ID prevents an older database read from
+    // repopulating the gallery after this conversation has been unloaded.
     return getEmptyState();
   }
 
