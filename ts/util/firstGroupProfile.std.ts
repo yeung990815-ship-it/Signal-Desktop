@@ -1,6 +1,8 @@
 // Copyright 2026 FirstGroup contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { join } from 'node:path';
+
 const PROFILE_ARGUMENT = '--firstgroup-profile';
 const PROFILE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/;
 
@@ -47,4 +49,15 @@ export function getFirstGroupProfile(
   }
 
   return profile.toLowerCase();
+}
+
+/**
+ * Resolve the isolated userData directory for a validated FirstGroup profile.
+ * The caller must pass the result of getFirstGroupProfile, never raw input.
+ */
+export function getFirstGroupProfileUserDataPath(
+  appDataPath: string,
+  profile: string
+): string {
+  return join(appDataPath, 'FirstGroup Signal Profiles', profile);
 }
