@@ -632,6 +632,8 @@ export function reducer(
 
   if (action.type === SET_SORT_ORDER) {
     const { sortOrder } = action.payload;
+    // Any in-flight initial load used the previous ordering and must be ignored.
+    latestInitialLoadRequest += 1;
 
     return {
       ...getEmptyState(),
@@ -779,6 +781,8 @@ export function reducer(
   }
 
   if (action.type === CONVERSATION_UNLOADED) {
+    // Do not allow a pending database read to repopulate an unloaded gallery.
+    latestInitialLoadRequest += 1;
     return getEmptyState();
   }
 
