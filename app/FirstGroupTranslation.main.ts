@@ -549,19 +549,19 @@ async function startServer(
 
     notifyProgress(sender, requestId, { phase: 'loading' });
     serverLogTail = '';
+    // The inference server is shared by every isolated Signal profile. It
+    // must outlive whichever profile happened to start it first; otherwise
+    // closing that account would terminate translation for every other account.
+    // Detach it from this Electron process and let Windows own its lifetime.
     serverProcess = spawn(serverExe, args, {
       cwd: join(runtimeRoot(), 'bin'),
+      detached: true,
       windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: 'ignore',
     });
-
-    const append = (chunk: Buffer): void => {
-      serverLogTail = (serverLogTail + chunk.toString('utf8')).slice(-8_000);
-    };
-    serverProcess.stdout?.on('data', append);
-    serverProcess.stderr?.on('data', append);
+    serverProcess.unref();
     serverProcess.once('error', error => {
-      serverLogTail = `${serverLogTail}\n${error.message}`;
+      serverLogTail = error.message;
     });
 
     try {
@@ -712,8 +712,6 @@ ipcMain.handle(
   }
 );
 
-app.on('will-quit', () => {
-  if (serverProcess && !serverProcess.killed) {
-    serverProcess.kill();
-  }
-});
+// The detached local inference server is shared across profiles and must not
+// be killed when an individual Signal profile exits. It is restarted on demand
+// after a health check if the process is no longer available.
