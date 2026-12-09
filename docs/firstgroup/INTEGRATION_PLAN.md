@@ -22,9 +22,9 @@
 
 - FirstGroup navigation tab and workspace shell.
 - Shared-content view reusing Signal's native media gallery state and component, with media, audio, documents, and links tabs.
-- Shared-content workspace tracks the loaded conversation ID, hides prior-conversation media during a switch, ignores stale asynchronous initial-load results, and invalidates pending loads on gallery reset or sort changes.
+- Shared-content workspace tracks the loaded and pending conversation IDs, hides prior-conversation media during a switch, ignores stale asynchronous initial-load results, and preserves a newer gallery load when an unrelated background conversation unloads.
 - Shared-content category buttons expose their selected state to assistive technology and visually indicate the active category.
-- Media-gallery request invalidation is tracked in Redux state rather than performed as a reducer side effect; late results are rejected after a newer load, sort reset, or conversation unload. Focused reducer regression tests cover these cases.
+- Media-gallery request invalidation is tracked in Redux state rather than performed as a reducer side effect; late results are rejected after a newer load, sort reset, or unload of the pending conversation. Unloading an unrelated conversation no longer clears the active gallery or a newer pending load. Focused reducer regression tests cover these cases.
 - Per-message local translation UI using TranslateGemma 4B through llama.cpp on Windows CPU.
 - Translation is asynchronous and does not replace or block Signal's original message transport.
 - First-use model download with resumable partial files, SHA-256 verification, and per-message progress reporting.
