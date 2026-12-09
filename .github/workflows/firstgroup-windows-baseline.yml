@@ -87,6 +87,9 @@ jobs:
       - name: Generate production assets
         run: pnpm run generate
 
+      - name: Type-check the complete application
+        run: pnpm run check:types
+
       - name: Stage verified local translation engine (model downloads on first use)
         run: node scripts/prepare-local-ai-runtime.mjs
         env:
