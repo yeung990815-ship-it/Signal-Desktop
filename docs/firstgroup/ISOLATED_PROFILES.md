@@ -10,16 +10,16 @@ The supported multi-open strategy is one official Signal Desktop process per acc
 
 The Windows installer places these files together in the application folder:
 
-- `FirstGroup-FirstGroup-Signal.exe`
-- `FirstGroup-Open-Profile.cmd`
+- `FirstGroup-Signal.exe`
+- `FirstGroup-Accounts.cmd`
 
-Double-click `FirstGroup-Open-Profile.cmd`, enter a stable profile ID, and press Enter. Use the same ID to reopen that account. Enter a new ID to create a separate Signal profile.
+Double-click `FirstGroup-Accounts.cmd`, enter a stable profile ID, and press Enter. Use the same ID to reopen that account. Enter a new ID to create a separate Signal profile.
 
 The equivalent PowerShell commands are:
 
 ```powershell
-& "C:\Program Files\FirstGroup Signal\FirstGroup-FirstGroup-Signal.exe" --firstgroup-profile=account-01
-& "C:\Program Files\FirstGroup Signal\FirstGroup-FirstGroup-Signal.exe" --firstgroup-profile=account-02
+& "C:\Program Files\FirstGroup Signal\FirstGroup-Signal.exe" --firstgroup-profile=account-01
+& "C:\Program Files\FirstGroup Signal\FirstGroup-Signal.exe" --firstgroup-profile=account-02
 ```
 
 Profile IDs accept 1-40 letters, digits, underscores, or hyphens. IDs are case-normalized. Path separators and traversal characters are rejected.
@@ -49,7 +49,7 @@ The first download requires an internet connection and approximately 2.49GB of f
 
 ## Current limitations and acceptance
 
-- A finished visual account manager for creating, renaming, or deleting profiles is not implemented; the profile launcher is the current entry point.
+- The Windows account manager can create named profiles, select multiple profiles, launch them, and open the profile data folder. Renaming, deleting, and live process-status management are not implemented.
 - Phone QR linking, send/receive, history sync, read receipts, attachments, and restart recovery still require acceptance with real Signal phones and multiple Windows profiles.
 - A profile argument and passing parser tests do not by themselves prove full multi-account acceptance.
 - Do not overwrite an existing installation or migrate production data until the live-device acceptance checklist passes.
