@@ -33,6 +33,7 @@ export const SmartAllMedia = memo(function SmartAllMedia({
   conversationId,
 }: PropsType) {
   const {
+    conversationId: loadedConversationId,
     media,
     audio,
     links,
@@ -96,6 +97,7 @@ export const SmartAllMedia = memo(function SmartAllMedia({
   return (
     <MediaGallery
       conversationId={conversationId}
+      loadedConversationId={loadedConversationId}
       haveOldestMedia={haveOldestMedia}
       haveOldestAudio={haveOldestAudio}
       haveOldestLink={haveOldestLink}
