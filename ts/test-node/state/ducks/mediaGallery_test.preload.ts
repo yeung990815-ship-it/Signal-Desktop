@@ -120,4 +120,19 @@ describe('both/state/ducks/mediaGallery', () => {
     assert.isUndefined(result.pendingInitialLoadConversationId);
     assert.strictEqual(result.sortOrder, 'size');
   });
+
+  it('rejects a late initial load result after the sort order changes', () => {
+    const state = {
+      ...getEmptyState(),
+      pendingInitialLoadRequestId: 2,
+      pendingInitialLoadConversationId: 'conversation-new',
+    };
+
+    const sorted = reducer(state, actions.setSortOrder('size'));
+    const result = reducer(sorted, getInitialLoadAction(2));
+
+    assert.strictEqual(result, sorted);
+    assert.strictEqual(result.sortOrder, 'size');
+    assert.isUndefined(result.conversationId);
+  });
 });
