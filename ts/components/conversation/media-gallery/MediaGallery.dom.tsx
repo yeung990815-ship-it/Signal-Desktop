@@ -309,7 +309,7 @@ export function MediaGallery({
 
   const [setObserverRef, observerEntry] = useIntersectionObserver();
   useEffect(() => {
-    if (loading) {
+    if (loading || loadedConversationId !== conversationId) {
       return;
     }
 
@@ -387,7 +387,7 @@ export function MediaGallery({
       <div className={tw('grow overflow-y-auto')}>
         <MediaSection
           i18n={i18n}
-          loading={loading}
+          loading={loading || !isCurrentConversationLoaded}
           tab={tab}
           sortOrder={sortOrder}
           mediaItems={mediaItems}
