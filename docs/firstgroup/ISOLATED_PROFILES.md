@@ -13,7 +13,14 @@ The Windows installer places these files together in the application folder:
 - `FirstGroup-Signal.exe`
 - `FirstGroup-Accounts.cmd`
 
-Double-click `FirstGroup-Accounts.cmd`, enter a stable profile ID, and press Enter. Use the same ID to reopen that account. Enter a new ID to create a separate Signal profile.
+Double-click `FirstGroup-Accounts.cmd` to open the Windows account manager.
+
+1. Select **Add account** and enter a stable profile ID such as `account-01`.
+2. Select one or more profiles in the list.
+3. Select **Launch selected** to start the chosen Signal instances.
+4. Use **Open data folder** to inspect the isolated profile directories.
+
+Use the same profile ID whenever you reopen an account. Creating a different ID creates a separate Signal profile. The **Default Signal account** entry launches the existing default Signal data directory.
 
 The equivalent PowerShell commands are:
 
