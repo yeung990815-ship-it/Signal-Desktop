@@ -39,6 +39,7 @@ import { tw } from '../../../axo/tw.dom.tsx';
 
 export type Props = {
   conversationId: string;
+  loadedConversationId: string | undefined;
   i18n: LocalizerType;
   haveOldestMedia: boolean;
   haveOldestAudio: boolean;
@@ -230,6 +231,7 @@ function MediaSection({
 
 export function MediaGallery({
   conversationId,
+  loadedConversationId,
   haveOldestMedia,
   haveOldestAudio,
   haveOldestLink,
@@ -268,6 +270,14 @@ export function MediaGallery({
   }, []);
 
   useEffect(() => {
+    // The gallery state is shared by the Signal UI. When the selected
+    // conversation changes, never treat the previous conversation's items
+    // or "oldest loaded" flags as a completed load for the new conversation.
+    if (loadedConversationId !== conversationId) {
+      initialLoad(conversationId);
+      return;
+    }
+
     if (
       media.length > 0 ||
       audio.length > 0 ||
@@ -283,6 +293,7 @@ export function MediaGallery({
     initialLoad(conversationId);
   }, [
     conversationId,
+    loadedConversationId,
     haveOldestMedia,
     haveOldestDocument,
     haveOldestAudio,
@@ -343,6 +354,9 @@ export function MediaGallery({
     tab,
   ]);
 
+  const isCurrentConversationLoaded =
+    loadedConversationId === conversationId;
+
   let mediaItems: ReadonlyArray<GenericMediaItemType>;
 
   if (tab === 'media') {
@@ -355,6 +369,10 @@ export function MediaGallery({
     mediaItems = links;
   } else {
     throw new Error(`Unexpected select tab: ${tab}`);
+  }
+
+  if (!isCurrentConversationLoaded) {
+    mediaItems = [];
   }
 
   return (
