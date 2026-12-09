@@ -22,6 +22,7 @@ on:
       - 'protos/**'
       - 'scripts/**'
       - 'tools/**'
+      - 'docs/firstgroup/**'
       - 'README.md'
       - '.github/actions/setup/**'
   workflow_dispatch:
@@ -107,7 +108,7 @@ jobs:
         run: pnpm exec prettier --write ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts ts/util/firstGroupModelDownload.std.ts ts/test-node/util/firstGroupModelDownload_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs scripts/test-firstgroup-local-ai-packaging.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx ts/components/CompositionArea.dom.tsx package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/components/CompositionArea.scss stylesheets/manifest.scss
 
       - name: Verify source formatting
-        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs scripts/test-firstgroup-local-ai-packaging.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/components/CompositionArea.scss stylesheets/manifest.scss
+        run: pnpm exec prettier --check ts/types/Nav.std.ts ts/components/NavTabs.dom.tsx ts/state/smart/NavTabs.preload.tsx ts/components/Inbox.dom.tsx ts/state/smart/Inbox.preload.tsx ts/state/smart/FirstGroupWorkspace.preload.tsx ts/util/firstGroupProfile.std.ts ts/test-node/util/firstGroupProfile_test.std.ts scripts/test-translategemma-windows.mjs scripts/prepare-local-ai-runtime.mjs scripts/test-firstgroup-local-ai-packaging.mjs app/FirstGroupTranslation.main.ts app/main.main.ts ts/window.d.ts ts/windows/main/phase0-sandbox.sandbox.ts ts/components/conversation/Message.dom.tsx ts/components/conversation/TimelineMessage.dom.tsx ts/components/CompositionArea.dom.tsx package.json config/production.json stylesheets/components/NavTabs.scss stylesheets/components/FirstGroupWorkspace.scss stylesheets/components/MessageBody.scss stylesheets/components/CompositionArea.scss stylesheets/manifest.scss
 
       - name: Test isolated FirstGroup profile parsing
         run: |
