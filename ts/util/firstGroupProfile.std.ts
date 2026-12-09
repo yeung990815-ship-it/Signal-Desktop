@@ -59,5 +59,9 @@ export function getFirstGroupProfileUserDataPath(
   appDataPath: string,
   profile: string
 ): string {
+  if (!PROFILE_PATTERN.test(profile) || profile !== profile.toLowerCase()) {
+    throw new Error('Invalid FirstGroup profile ID');
+  }
+
   return join(appDataPath, 'FirstGroup Signal Profiles', profile);
 }
