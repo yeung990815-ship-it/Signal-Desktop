@@ -345,6 +345,7 @@ export function MediaGallery({
   }, [
     observerEntry,
     conversationId,
+    loadedConversationId,
     haveOldestDocument,
     haveOldestMedia,
     haveOldestAudio,
