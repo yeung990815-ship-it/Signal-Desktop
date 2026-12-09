@@ -472,10 +472,8 @@ export const CompositionArea = memo(function CompositionArea({
 
   const handleFirstGroupTranslateAndSend = useCallback(async (): Promise<void> => {
     const sourceText = String(draftText || '').trim();
-    const hasChinese = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(sourceText);
     if (
       !isSignalConversation ||
-      !hasChinese ||
       !sourceText ||
       isDisabled ||
       isFirstGroupTranslateSending ||
@@ -489,7 +487,7 @@ export const CompositionArea = memo(function CompositionArea({
     setIsFirstGroupTranslateSending(true);
     setFirstGroupTranslateSendError(undefined);
     try {
-      const translated = await window.IPC.translateMessage(
+      const translated = await window.IPC.firstGroupTranslate(
         sourceText,
         `send-${conversationId}-${Date.now()}`
       );
@@ -1004,9 +1002,7 @@ export const CompositionArea = memo(function CompositionArea({
             draftEditMessage == null &&
             draftAttachments.length === 0 &&
             (draftBodyRanges?.length ?? 0) === 0 &&
-            /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(
-              String(draftText || '')
-            ) && (
+            String(draftText || '').trim() && (
               <div className="CompositionArea__firstGroupTranslate">
                 <button
                   type="button"
