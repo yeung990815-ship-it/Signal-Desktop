@@ -188,7 +188,7 @@ export function TimelineMessage(props: Props): JSX.Element {
     setIsFirstGroupTranslationLoading(true);
     setFirstGroupTranslationError(undefined);
     setFirstGroupTranslationStatus('正在准备本地翻译…');
-    const unsubscribe = window.IPC.onTranslationProgress(progress => {
+    const unsubscribe = window.IPC.onFirstGroupTranslationProgress(progress => {
       if (progress.requestId !== id) {
         return;
       }
@@ -215,7 +215,7 @@ export function TimelineMessage(props: Props): JSX.Element {
       }
     });
     try {
-      const result = await window.IPC.translateMessage(text, id);
+      const result = await window.IPC.firstGroupTranslate(text, id);
       setFirstGroupTranslation(result);
     } catch (error) {
       setFirstGroupTranslationError(
