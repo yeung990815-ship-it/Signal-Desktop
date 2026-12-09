@@ -4,6 +4,7 @@
 import { useSelector } from 'react-redux';
 import { SmartAllMedia } from './AllMedia.preload.tsx';
 import { useMediaGalleryActions } from '../ducks/mediaGallery.preload.ts';
+import { getMediaGalleryState } from '../selectors/mediaGallery.std.ts';
 import { getLastChatTabConversationId } from '../selectors/nav.std.ts';
 import type { MediaTabType } from '../../types/MediaItem.std.ts';
 
@@ -16,6 +17,7 @@ const TABS: ReadonlyArray<{ id: MediaTabType; label: string }> = [
 
 export function SmartFirstGroupWorkspace() {
   const conversationId = useSelector(getLastChatTabConversationId);
+  const { tab: selectedTab } = useSelector(getMediaGalleryState);
   const { setTab } = useMediaGalleryActions();
 
   if (!conversationId) {
@@ -38,6 +40,7 @@ export function SmartFirstGroupWorkspace() {
           <button
             key={tab.id}
             type="button"
+            aria-pressed={selectedTab === tab.id}
             onClick={() => setTab(tab.id)}
           >
             {tab.label}
