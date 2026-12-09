@@ -50,6 +50,9 @@ const { orderBy } = lodash;
 
 const log = createLogger('mediaGallery');
 
+// Ignore stale media loads when the user switches conversations mid-request.
+let latestInitialLoadRequest = 0;
+
 export type MediaGalleryStateType = ReadonlyDeep<{
   tab: MediaTabType;
   sortOrder: MediaSortOrderType;
@@ -349,6 +352,7 @@ function initialLoad(
   conversationId: string
 ): AsyncStateThunk<InitialLoadActionType | SetLoadingActionType> {
   return async (dispatch, getState) => {
+    const requestId = ++latestInitialLoadRequest;
     dispatch({
       type: SET_LOADING,
       payload: { loading: true },
@@ -392,6 +396,13 @@ function initialLoad(
     const audio = _cleanAttachments('audio', rawAudio, { hasMediaBackups });
     const documents = _cleanDocuments(rawDocuments, { hasMediaBackups });
     const links = _cleanLinkPreviews(rawLinkPreviews, { hasMediaBackups });
+
+    if (requestId !== latestInitialLoadRequest) {
+      log.info('initialLoad: ignoring stale conversation result', {
+        conversationId,
+      });
+      return;
+    }
 
     dispatch({
       type: INITIAL_LOAD,
