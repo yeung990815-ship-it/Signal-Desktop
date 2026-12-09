@@ -21,6 +21,9 @@ export function getFirstGroupProfile(
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
+    if (argument === undefined) {
+      continue;
+    }
 
     if (argument === PROFILE_ARGUMENT) {
       const value = argv[index + 1];
@@ -41,8 +44,8 @@ export function getFirstGroupProfile(
     throw new Error('Specify --firstgroup-profile only once');
   }
 
-  const [profile] = values;
-  if (!PROFILE_PATTERN.test(profile)) {
+  const profile = values[0];
+  if (profile === undefined || !PROFILE_PATTERN.test(profile)) {
     throw new Error(
       'Invalid FirstGroup profile. Use 1-40 letters, numbers, underscores or hyphens; the first character must be a letter or number.'
     );
