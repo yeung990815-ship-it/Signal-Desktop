@@ -188,6 +188,7 @@ async function writeWithAttributes(
   }
 
   if (process.platform === 'darwin') {
+    // @ts-expect-error This optional dependency is installed only for macOS builds.
     const xattr = await import('fs-xattr');
 
     // kLSQuarantineTypeInstantMessageAttachment
