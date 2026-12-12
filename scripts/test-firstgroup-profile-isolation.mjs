@@ -4,15 +4,15 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 
-const MARKER = 'FIRSTGROUP_PROFILE_SMOKE:';
 const require = createRequire(import.meta.url);
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = resolve(dirname(scriptPath), '..');
 const profileModuleUrl = pathToFileURL(
   join(repositoryRoot, 'ts', 'util', 'firstGroupProfile.std.ts')
 ).href;
+let launchCounter = 0;
 
 function normalizedPath(value) {
   return resolve(value).replaceAll('\\', '/').toLowerCase();
@@ -21,32 +21,49 @@ function normalizedPath(value) {
 function createElectronHarnessSource() {
   return [
     "import { app } from 'electron';",
-    "import { mkdirSync } from 'node:fs';",
-    "import { getFirstGroupProfile, getFirstGroupProfileUserDataPath } from " +
-      JSON.stringify(profileModuleUrl) +
-      ';',
-    'const marker = ' + JSON.stringify(MARKER) + ';',
-    'const profile = getFirstGroupProfile(process.argv);',
-    'const appDataRoot = process.env.FIRSTGROUP_PROFILE_SMOKE_ROOT;',
-    "if (!profile || !appDataRoot) throw new Error('Missing profile ID or temporary appData root.');",
-    "app.setPath('appData', appDataRoot);",
-    "const userDataPath = getFirstGroupProfileUserDataPath(app.getPath('appData'), profile);",
-    'mkdirSync(userDataPath, { recursive: true });',
-    "app.setPath('userData', userDataPath);",
-    'const gotLock = app.requestSingleInstanceLock();',
-    "const payload = { profile, userDataPath: app.getPath('userData'), gotLock, pid: process.pid };",
-    'if (!gotLock) {',
-    "  process.stdout.write(marker + JSON.stringify(payload) + '\\n', () => app.exit(23));",
-    '} else {',
-    '  await app.whenReady();',
-    "  process.stdout.write(marker + JSON.stringify(payload) + '\\n');",
-    "  const holdMs = Number(process.env.FIRSTGROUP_PROFILE_SMOKE_HOLD_MS || '120000');",
-    '  setTimeout(() => app.exit(0), Math.max(5000, Math.min(holdMs, 120000)));',
+    "import { mkdirSync, writeFileSync } from 'node:fs';",
+    'const profileModuleUrl = ' + JSON.stringify(profileModuleUrl) + ';',
+    'const statusFile = process.env.FIRSTGROUP_PROFILE_SMOKE_STATUS_FILE;',
+    "function report(stage, details = {}) { writeFileSync(statusFile, JSON.stringify({ stage, ...details }), 'utf8'); }",
+    'try {',
+    "  report('script-started', { argv: process.argv });",
+    '  const { getFirstGroupProfile, getFirstGroupProfileUserDataPath } = await import(profileModuleUrl);',
+    '  const profile = getFirstGroupProfile(process.argv);',
+    '  const appDataRoot = process.env.FIRSTGROUP_PROFILE_SMOKE_ROOT;',
+    "  if (!profile || !appDataRoot) throw new Error('Missing profile ID or temporary appData root.');",
+    "  app.setPath('appData', appDataRoot);",
+    "  const userDataPath = getFirstGroupProfileUserDataPath(app.getPath('appData'), profile);",
+    '  mkdirSync(userDataPath, { recursive: true });',
+    "  app.setPath('userData', userDataPath);",
+    '  const gotLock = app.requestSingleInstanceLock();',
+    '  const payload = { profile, userDataPath: app.getPath(\\'userData\\'), gotLock, pid: process.pid };',
+    "  if (!gotLock) { report('lock-rejected', payload); app.exit(23); }",
+    '  else {',
+    "    report('lock-acquired', payload);",
+    "    const readyTimeout = setTimeout(() => { report('ready-timeout', payload); app.exit(124); }, 30000);",
+    '    await app.whenReady();',
+    '    clearTimeout(readyTimeout);',
+    "    report('ready', payload);",
+    "    const holdMs = Number(process.env.FIRSTGROUP_PROFILE_SMOKE_HOLD_MS || '120000');",
+    '    setTimeout(() => app.exit(0), Math.max(5000, Math.min(holdMs, 120000)));',
+    '  }',
+    '} catch (error) {',
+    "  report('failed', { message: String(error), stack: error && error.stack });",
+    '  app.exit(1);',
     '}',
-  ].join('\n');
+  ].join('\\n');
+}
+
+async function readStatus(statusFile) {
+  try {
+    return JSON.parse(await readFile(statusFile, 'utf8'));
+  } catch {
+    return undefined;
+  }
 }
 
 function startProfile(electronPath, harnessDir, root, profile, holdMs) {
+  const statusFile = join(root, 'status-' + profile + '-' + (++launchCounter) + '.json');
   const child = spawn(electronPath, [harnessDir, '--firstgroup-profile=' + profile], {
     cwd: repositoryRoot,
     windowsHide: true,
@@ -55,89 +72,18 @@ function startProfile(electronPath, harnessDir, root, profile, holdMs) {
       ...process.env,
       NODE_OPTIONS: [process.env.NODE_OPTIONS, '--import=tsx'].filter(Boolean).join(' '),
       FIRSTGROUP_PROFILE_SMOKE_ROOT: root,
+      FIRSTGROUP_PROFILE_SMOKE_STATUS_FILE: statusFile,
       FIRSTGROUP_PROFILE_SMOKE_HOLD_MS: String(holdMs),
     },
   });
 
   let stdout = '';
   let stderr = '';
-  let readySettled = false;
-  let readyResolve;
-  let readyReject;
-  const ready = new Promise((resolveReady, rejectReady) => {
-    readyResolve = resolveReady;
-    readyReject = rejectReady;
-  });
-  const timeout = setTimeout(() => {
-    if (!readySettled) {
-      readySettled = true;
-      readyReject(
-        new Error(
-          'Timed out waiting for Electron profile ' +
-            profile +
-            '. stdout=' +
-            stdout +
-            ' stderr=' +
-            stderr
-        )
-      );
-    }
-  }, 60000);
-
   child.stdout.on('data', chunk => {
     stdout += chunk.toString('utf8');
-    const markerIndex = stdout.indexOf(MARKER);
-    if (markerIndex < 0 || readySettled) {
-      return;
-    }
-    const lineEnd = stdout.indexOf('\n', markerIndex);
-    if (lineEnd < 0) {
-      return;
-    }
-    const line = stdout.slice(markerIndex + MARKER.length, lineEnd).trim();
-    try {
-      const payload = JSON.parse(line);
-      readySettled = true;
-      clearTimeout(timeout);
-      readyResolve(payload);
-    } catch (error) {
-      readySettled = true;
-      clearTimeout(timeout);
-      readyReject(error);
-    }
   });
-
   child.stderr.on('data', chunk => {
     stderr += chunk.toString('utf8');
-  });
-
-  child.on('error', error => {
-    if (!readySettled) {
-      readySettled = true;
-      clearTimeout(timeout);
-      readyReject(error);
-    }
-  });
-
-  child.on('exit', (code, signal) => {
-    if (!readySettled) {
-      readySettled = true;
-      clearTimeout(timeout);
-      readyReject(
-        new Error(
-          'Electron profile ' +
-            profile +
-            ' exited before reporting readiness. code=' +
-            code +
-            ' signal=' +
-            signal +
-            ' stdout=' +
-            stdout +
-            ' stderr=' +
-            stderr
-        )
-      );
-    }
   });
 
   const exited = new Promise(resolveExit => {
@@ -147,6 +93,51 @@ function startProfile(electronPath, harnessDir, root, profile, holdMs) {
       child.once('exit', (code, signal) => resolveExit({ code, signal }));
     }
   });
+
+  const ready = (async () => {
+    const deadline = Date.now() + 60000;
+    let lastStatus;
+    while (Date.now() < deadline) {
+      lastStatus = await readStatus(statusFile);
+      if (
+        lastStatus &&
+        ['ready', 'lock-rejected', 'ready-timeout', 'failed'].includes(lastStatus.stage)
+      ) {
+        return lastStatus;
+      }
+      if (child.exitCode !== null) {
+        throw new Error(
+          'Electron profile ' +
+            profile +
+            ' exited before readiness. code=' +
+            child.exitCode +
+            ' status=' +
+            JSON.stringify(lastStatus) +
+            ' stdout=' +
+            stdout +
+            ' stderr=' +
+            stderr
+        );
+      }
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 100));
+    }
+    throw new Error(
+      'Timed out waiting for Electron profile ' +
+        profile +
+        '. pid=' +
+        child.pid +
+        ' status=' +
+        JSON.stringify(lastStatus) +
+        ' electron=' +
+        electronPath +
+        ' harness=' +
+        harnessDir +
+        ' stdout=' +
+        stdout +
+        ' stderr=' +
+        stderr
+    );
+  })();
 
   return { child, ready, exited };
 }
@@ -187,8 +178,9 @@ async function runParent() {
     await writeFile(
       join(harnessDir, 'package.json'),
       JSON.stringify({
-        name: 'firstgroup-profile-isolation-smoke',
-        version: '1.0.0',
+        name: 'signal-desktop',
+        productName: 'FirstGroup Signal',
+        version: '2.0.0',
         main: 'main.mjs',
       }) + '\n',
       'utf8'
@@ -199,6 +191,8 @@ async function runParent() {
     accountB = startProfile(electronPath, harnessDir, root, 'phase1-account-b', 120000);
 
     const [readyA, readyB] = await Promise.all([accountA.ready, accountB.ready]);
+    assert.equal(readyA.stage, 'ready', 'Profile A must finish Electron startup.');
+    assert.equal(readyB.stage, 'ready', 'Profile B must finish Electron startup.');
     assert.equal(readyA.gotLock, true, 'Profile A should acquire its own Electron single-instance lock.');
     assert.equal(readyB.gotLock, true, 'Profile B should acquire its own Electron single-instance lock.');
     assert.notEqual(readyA.pid, readyB.pid, 'The two profiles must run in separate processes.');
@@ -211,7 +205,8 @@ async function runParent() {
 
     duplicateA = startProfile(electronPath, harnessDir, root, 'phase1-account-a', 5000);
     const duplicateReady = await duplicateA.ready;
-    assert.equal(duplicateReady.gotLock, false, 'A second process for the same profile must be rejected.');
+    assert.equal(duplicateReady.stage, 'lock-rejected', 'A second process for the same profile must be rejected.');
+    assert.equal(duplicateReady.gotLock, false, 'The duplicate profile process must not acquire the lock.');
     assert.equal(normalizedPath(duplicateReady.userDataPath), normalizedPath(readyA.userDataPath));
 
     const duplicateExit = await duplicateA.exited;
