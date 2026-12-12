@@ -41,7 +41,7 @@ function createElectronHarnessSource() {
     "  const holdMs = Number(process.env.FIRSTGROUP_PROFILE_SMOKE_HOLD_MS || '120000');",
     '  setTimeout(() => app.exit(0), Math.max(5000, Math.min(holdMs, 120000)));',
     '}',
-  ].join('\\n');
+  ].join('\n');
 }
 
 function startProfile(electronPath, harnessDir, root, profile, holdMs) {
