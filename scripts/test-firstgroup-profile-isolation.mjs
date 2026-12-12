@@ -36,7 +36,7 @@ function createElectronHarnessSource() {
     '  mkdirSync(userDataPath, { recursive: true });',
     "  app.setPath('userData', userDataPath);",
     '  const gotLock = app.requestSingleInstanceLock();',
-    '  const payload = { profile, userDataPath: app.getPath(\\'userData\\'), gotLock, pid: process.pid };',
+    "  const payload = { profile, userDataPath: app.getPath('userData'), gotLock, pid: process.pid };",
     "  if (!gotLock) { report('lock-rejected', payload); app.exit(23); }",
     '  else {',
     "    report('lock-acquired', payload);",
@@ -51,7 +51,7 @@ function createElectronHarnessSource() {
     "  report('failed', { message: String(error), stack: error && error.stack });",
     '  app.exit(1);',
     '}',
-  ].join('\\n');
+  ].join('\n');
 }
 
 async function readStatus(statusFile) {
