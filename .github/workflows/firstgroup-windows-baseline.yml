@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - firstgroup/integration
+      - firstgroup/phase1-multi-account
     paths:
       - '.github/workflows/firstgroup-windows-baseline.yml'
       - 'app/**'
@@ -44,7 +45,7 @@ jobs:
       - name: Checkout FirstGroup source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: firstgroup/integration
+          ref: ${{ github.ref_name == 'main' && 'firstgroup/integration' || github.ref }}
           fetch-depth: 1
 
       - name: Cache verified local model and llama.cpp runtime
@@ -67,7 +68,7 @@ jobs:
       - name: Checkout pinned integration branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: firstgroup/integration
+          ref: ${{ github.ref_name == 'main' && 'firstgroup/integration' || github.ref }}
           fetch-depth: 1
 
       - name: Restore verified local AI payload
@@ -123,6 +124,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm run test-node -- --grep 'mediaGallery'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test concurrent isolated Electron profile locks
+        run: pnpm run test:firstgroup-profiles
 
       - name: Validate the Windows account launcher
         shell: pwsh

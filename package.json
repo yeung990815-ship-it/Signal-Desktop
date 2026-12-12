@@ -122,7 +122,8 @@
     "check:unused-styles:check": "node scripts/check-unused-styles.mjs",
     "update-signal-symbols": "node scripts/update-signal-symbols.mjs",
     "changeset:version": "changeset version && pnpm install --lockfile-only",
-    "changeset:publish": "changeset publish"
+    "changeset:publish": "changeset publish",
+    "test:firstgroup-profiles": "node scripts/test-firstgroup-profile-isolation.mjs"
   },
   "optionalDependencies": {
     "fs-xattr": "0.4.0"
