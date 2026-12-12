@@ -39,11 +39,7 @@ function createElectronHarnessSource() {
     "  const payload = { profile, userDataPath: app.getPath('userData'), gotLock, pid: process.pid };",
     "  if (!gotLock) { report('lock-rejected', payload); app.exit(23); }",
     '  else {',
-    "    report('lock-acquired', payload);",
-    "    const readyTimeout = setTimeout(() => { report('ready-timeout', payload); app.exit(124); }, 30000);",
-    '    await app.whenReady();',
-    '    clearTimeout(readyTimeout);',
-    "    report('ready', payload);",
+    "    report('lock-held', payload);",
     "    const holdMs = Number(process.env.FIRSTGROUP_PROFILE_SMOKE_HOLD_MS || '120000');",
     '    setTimeout(() => app.exit(0), Math.max(5000, Math.min(holdMs, 120000)));',
     '  }',
@@ -101,7 +97,7 @@ function startProfile(electronPath, harnessDir, root, profile, holdMs) {
       lastStatus = await readStatus(statusFile);
       if (
         lastStatus &&
-        ['ready', 'lock-rejected', 'ready-timeout', 'failed'].includes(lastStatus.stage)
+        ['lock-held', 'lock-rejected', 'failed'].includes(lastStatus.stage)
       ) {
         return lastStatus;
       }
@@ -191,8 +187,8 @@ async function runParent() {
     accountB = startProfile(electronPath, harnessDir, root, 'phase1-account-b', 120000);
 
     const [readyA, readyB] = await Promise.all([accountA.ready, accountB.ready]);
-    assert.equal(readyA.stage, 'ready', 'Profile A must finish Electron startup.');
-    assert.equal(readyB.stage, 'ready', 'Profile B must finish Electron startup.');
+    assert.equal(readyA.stage, 'lock-held', 'Profile A must acquire and hold its Electron single-instance lock.');
+    assert.equal(readyB.stage, 'lock-held', 'Profile B must acquire and hold its Electron single-instance lock.');
     assert.equal(readyA.gotLock, true, 'Profile A should acquire its own Electron single-instance lock.');
     assert.equal(readyB.gotLock, true, 'Profile B should acquire its own Electron single-instance lock.');
     assert.notEqual(readyA.pid, readyB.pid, 'The two profiles must run in separate processes.');

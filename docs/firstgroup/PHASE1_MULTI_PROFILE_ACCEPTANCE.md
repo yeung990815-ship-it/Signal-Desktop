@@ -33,4 +33,4 @@ Do not use production employee data for the first acceptance run. Do not migrate
 
 ## What passing CI does not prove
 
-Passing the automated test proves Electron profile-path and single-instance-lock isolation. It does not prove QR linking, Signal server connectivity, history transfer, attachment synchronization, message delivery, or long-duration stability. Those remain explicit manual release gates.
+Passing the automated test proves Electron profile-path and single-instance-lock isolation. The CI runner is headless, so this test deliberately does not wait for a desktop window or Electron's interactive UI readiness. It does not prove QR linking, Signal server connectivity, history transfer, attachment synchronization, message delivery, window rendering, or long-duration stability. Those remain explicit manual release gates.
