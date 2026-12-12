@@ -21,6 +21,7 @@ function normalizedPath(value) {
 function createElectronHarnessSource() {
   return [
     "import { app } from 'electron';",
+    "import { mkdirSync } from 'node:fs';",
     "import { getFirstGroupProfile, getFirstGroupProfileUserDataPath } from " +
       JSON.stringify(profileModuleUrl) +
       ';',
@@ -30,6 +31,7 @@ function createElectronHarnessSource() {
     "if (!profile || !appDataRoot) throw new Error('Missing profile ID or temporary appData root.');",
     "app.setPath('appData', appDataRoot);",
     "const userDataPath = getFirstGroupProfileUserDataPath(app.getPath('appData'), profile);",
+    'mkdirSync(userDataPath, { recursive: true });',
     "app.setPath('userData', userDataPath);",
     'const gotLock = app.requestSingleInstanceLock();',
     "const payload = { profile, userDataPath: app.getPath('userData'), gotLock, pid: process.pid };",
