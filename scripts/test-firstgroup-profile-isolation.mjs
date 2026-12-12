@@ -32,7 +32,7 @@ function createElectronHarnessSource() {
     "const userDataPath = getFirstGroupProfileUserDataPath(app.getPath('appData'), profile);",
     "app.setPath('userData', userDataPath);",
     'const gotLock = app.requestSingleInstanceLock();',
-    "const payload = { profile, userDataPath: app.getPath('userData'), gotLock, pid: process.pid };"
+    "const payload = { profile, userDataPath: app.getPath('userData'), gotLock, pid: process.pid };",
     'if (!gotLock) {',
     "  process.stdout.write(marker + JSON.stringify(payload) + '\\n', () => app.exit(23));",
     '} else {',
