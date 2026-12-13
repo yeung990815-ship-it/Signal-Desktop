@@ -242,8 +242,14 @@ const FORCE_ENABLE_CRASH_REPORTS = process.argv.some(
   arg => arg === '--enable-crash-reports'
 );
 
+const hasNextStopAshoreAgentFlag = process.argv.includes('--next-stop-ashore-agent');
 const nextStopAshoreAgentConfig = readNextStopAshoreAgentConfig(process.argv);
-const isNextStopAshoreAgent = nextStopAshoreAgentConfig !== undefined;
+if (hasNextStopAshoreAgentFlag !== (nextStopAshoreAgentConfig !== undefined)) {
+  throw new Error(
+    'The --next-stop-ashore-agent flag and agent config must be supplied together.'
+  );
+}
+const isNextStopAshoreAgent = hasNextStopAshoreAgentFlag;
 ipc.handle('next-stop-ashore:agent-mode', () => isNextStopAshoreAgent);
 
 const DISABLE_SCREEN_SECURITY = process.argv.some(

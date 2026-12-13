@@ -7,6 +7,7 @@ import { app, ipcMain } from 'electron';
 import type { BrowserWindow, IpcMainEvent } from 'electron';
 
 import { AgentIpcServer } from '../next-stop-ashore/shared/agent-ipc.cjs';
+import { getNextStopAshoreProfile } from '../ts/util/nextStopAshoreProfile.std.ts';
 
 export type NextStopAshoreAgentConfigType = Readonly<{
   protocolVersion: 1;
@@ -53,6 +54,10 @@ export function readNextStopAshoreAgentConfig(
     raw.token.length < 32
   ) {
     throw new Error('Invalid Next Stop Ashore agent configuration.');
+  }
+  const profile = getNextStopAshoreProfile(argv);
+  if (profile === undefined || profile !== raw.accountId) {
+    throw new Error('Agent profile ID must match the configured account ID.');
   }
   return raw as NextStopAshoreAgentConfigType;
 }
