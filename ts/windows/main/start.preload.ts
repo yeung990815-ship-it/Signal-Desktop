@@ -21,6 +21,7 @@ import './phase1-ipc.preload.ts';
 import '../preload.sandbox.ts';
 import './phase2-dependencies.preload.ts';
 import './phase3-post-signal.preload.ts';
+import '../../nextStopAshoreAgentBridge.preload.ts';
 import './phase4-test.preload.ts';
 
 import type {

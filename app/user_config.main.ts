@@ -10,21 +10,21 @@ import config from './config.main.ts';
 import * as Errors from '../ts/types/errors.std.ts';
 import OS from '../ts/util/os/osMain.node.ts';
 import {
-  getFirstGroupProfile,
-  getFirstGroupProfileUserDataPath,
-} from '../ts/util/firstGroupProfile.std.ts';
+  getNextStopAshoreProfile,
+  getNextStopAshoreProfileUserDataPath,
+} from '../ts/util/nextStopAshoreProfile.std.ts';
 
 let userData: string | undefined;
-const firstGroupProfile = getFirstGroupProfile(process.argv);
+const nextStopAshoreProfile = getNextStopAshoreProfile(process.argv);
 // Use separate data directory for benchmarks & development
 if (process.env.SIGNAL_TEST_INFRA_TEST) {
   // Signal-Test-Infra-Private uses this
   // oxlint-disable-next-line no-console
   console.info('skipping user data override for test');
-} else if (firstGroupProfile !== undefined) {
-  userData = getFirstGroupProfileUserDataPath(
+} else if (nextStopAshoreProfile !== undefined) {
+  userData = getNextStopAshoreProfileUserDataPath(
     app.getPath('appData'),
-    firstGroupProfile
+    nextStopAshoreProfile
   );
 } else if (config.has('storagePath')) {
   userData = String(config.get('storagePath'));

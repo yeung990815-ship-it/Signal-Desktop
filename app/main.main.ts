@@ -73,7 +73,10 @@ import {
 // Very important to put before the single instance check, since it is based on the
 //   userData directory. (see requestSingleInstanceLock below)
 import * as userConfig from './user_config.main.ts';
-import './FirstGroupTranslation.main.ts';
+import {
+  readNextStopAshoreAgentConfig,
+  startNextStopAshoreAgent,
+} from './next_stop_ashore_agent.main.ts';
 
 // We generally want to pull in our own modules after this point, after the user
 //   data directory has been set.
@@ -239,6 +242,10 @@ const FORCE_ENABLE_CRASH_REPORTS = process.argv.some(
   arg => arg === '--enable-crash-reports'
 );
 
+const nextStopAshoreAgentConfig = readNextStopAshoreAgentConfig(process.argv);
+const isNextStopAshoreAgent = nextStopAshoreAgentConfig !== undefined;
+ipc.handle('next-stop-ashore:agent-mode', () => isNextStopAshoreAgent);
+
 const DISABLE_SCREEN_SECURITY = process.argv.some(
   arg => arg === '--disable-screen-security'
 );
@@ -248,7 +255,7 @@ const CLI_LANG = cliOptions.lang as string | undefined;
 setupCrashReports(log, showDebugLogWindow, FORCE_ENABLE_CRASH_REPORTS);
 
 function showWindow() {
-  if (!mainWindow) {
+  if (isNextStopAshoreAgent || !mainWindow) {
     return;
   }
 
@@ -716,7 +723,7 @@ async function createWindow() {
     isTestEnvironment(getEnvironment()) ||
     systemTraySetting === SystemTraySetting.MinimizeToAndStartInSystemTray;
 
-  const shouldShowWindow = !startInTray;
+  const shouldShowWindow = !startInTray && !isNextStopAshoreAgent;
 
   const windowOptions: Electron.BrowserWindowConstructorOptions = {
     show: false,
@@ -733,6 +740,7 @@ async function createWindow() {
       nodeIntegrationInWorker: false,
       sandbox: false,
       contextIsolation: !isTestEnvironment(getEnvironment()),
+      ...(isNextStopAshoreAgent ? { backgroundThrottling: false } : {}),
       preload: isTestEnvironment(getEnvironment())
         ? join(rootDir, 'ts', 'windows', 'main', 'tsx.preload.js')
         : join(rootDir, 'bundles', 'preload', 'wrapper.js'),
@@ -810,7 +818,7 @@ async function createWindow() {
   if (!startInTray && windowConfig && windowConfig.fullscreen) {
     mainWindow.setFullScreen(true);
   }
-  if (systemTrayService) {
+  if (!isNextStopAshoreAgent && systemTrayService) {
     systemTrayService.setMainWindow(mainWindow);
   }
 
@@ -887,13 +895,18 @@ async function createWindow() {
 
   await handleCommonWindowEvents(mainWindow);
 
-  // App dock icon bounce
-  bounce.init(mainWindow);
+  // App dock icon bounce is not needed for a background Signal agent.
+  if (!isNextStopAshoreAgent) {
+    bounce.init(mainWindow);
+  }
 
   // Emitted when the window is about to be closed.
   // Note: We do most of our shutdown logic here because all windows are closed by
   //   Electron before the app quits.
   mainWindow.on('close', async e => {
+    if (isNextStopAshoreAgent) {
+      return;
+    }
     if (!mainWindow) {
       log.info('close event: no main window');
       return;
@@ -1082,6 +1095,14 @@ async function createWindow() {
       ? prepareFileUrl([rootDir, 'test', 'index.html'])
       : prepareFileUrl([rootDir, 'background.html'])
   );
+
+  if (isNextStopAshoreAgent) {
+    strictAssert(
+      nextStopAshoreAgentConfig !== undefined,
+      'Next Stop Ashore agent config must be present'
+    );
+    await startNextStopAshoreAgent(mainWindow, nextStopAshoreAgentConfig);
+  }
 }
 
 // Renderer asks if we are done with the database
@@ -1248,7 +1269,7 @@ ipc.on('prompt-os-auth', async (event, { reason, localeString }) => {
 
 let isReadyForUpdates = false;
 async function readyForUpdates() {
-  if (isReadyForUpdates) {
+  if (isNextStopAshoreAgent || isReadyForUpdates) {
     return;
   }
 
@@ -2549,15 +2570,16 @@ app.on('ready', async () => {
 
   ready = true;
 
-  setupMenu();
-
-  systemTrayService = new SystemTrayService({
-    i18n: getResolvedMessagesLocale().i18n,
-  });
-  systemTrayService.setMainWindow(mainWindow);
-  systemTrayService.setEnabled(
-    shouldMinimizeToSystemTray(await systemTraySettingCache.get())
-  );
+  if (!isNextStopAshoreAgent) {
+    setupMenu();
+    systemTrayService = new SystemTrayService({
+      i18n: getResolvedMessagesLocale().i18n,
+    });
+    systemTrayService.setMainWindow(mainWindow);
+    systemTrayService.setEnabled(
+      shouldMinimizeToSystemTray(await systemTraySettingCache.get())
+    );
+  }
 
   await ensureFilePermissions([
     'config.json',

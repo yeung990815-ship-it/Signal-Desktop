@@ -1,0 +1,221 @@
+// Copyright 2026 Next Stop Ashore contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { ipcRenderer } from 'electron';
+import { NavTab } from './types/Nav.std.ts';
+
+type AgentRequest = Readonly<{
+  id: string;
+  method: string;
+  params?: Record<string, unknown>;
+}>;
+
+let isAgentMode = false;
+let reduxReady = false;
+let attached = false;
+
+void ipcRenderer
+  .invoke('next-stop-ashore:agent-mode')
+  .then((enabled: unknown) => {
+    isAgentMode = enabled === true;
+    if (isAgentMode && reduxReady) attachAgentBridge();
+  })
+  .catch(() => {
+    isAgentMode = false;
+  });
+
+window.addEventListener('next-stop-ashore:redux-ready', () => {
+  reduxReady = true;
+  if (isAgentMode) attachAgentBridge();
+});
+
+function getStatus(): Record<string, unknown> {
+  const state = window.reduxStore.getState();
+  const user = state.user;
+  const installer = state.installer;
+  const provisioningUrl = installer?.provisioningUrl;
+  return {
+    linked: Boolean(user?.ourAci && user?.ourNumber),
+    ourAci: user?.ourAci ?? null,
+    ourNumber: user?.ourNumber ?? null,
+    ourPni: user?.ourPni ?? null,
+    appView: state.app?.appView ?? null,
+    installerStep: installer?.step ?? null,
+    provisioningUrl:
+      typeof provisioningUrl?.value === 'string'
+        ? provisioningUrl.value
+        : null,
+    provisioningUrlState: provisioningUrl?.loadingState ?? null,
+    backupStep: installer?.backupStep ?? null,
+    backupProgress: installer?.backupProgress ?? null,
+  };
+}
+
+function getConversations(): Array<Record<string, unknown>> {
+  const state = window.reduxStore.getState();
+  const lookup = state.conversations?.conversationLookup ?? {};
+  return Object.values(lookup)
+    .filter(conversation => !conversation.isMe)
+    .map(conversation => ({
+      id: conversation.id,
+      title: conversation.title ?? conversation.name ?? conversation.profileName ?? conversation.e164 ?? 'Unknown',
+      type: conversation.type,
+      e164: conversation.e164 ?? null,
+      serviceId: conversation.serviceId ?? null,
+      isArchived: Boolean(conversation.isArchived),
+      isBlocked: Boolean(conversation.isBlocked),
+      unreadCount: conversation.unreadCount ?? 0,
+      lastMessage: conversation.lastMessage
+        ? {
+            text: conversation.lastMessage.text ?? null,
+            timestamp: conversation.lastMessage.timestamp ?? null,
+            status: conversation.lastMessage.status ?? null,
+          }
+        : null,
+    }));
+}
+
+async function openConversation(conversationId: string): Promise<void> {
+  const state = window.reduxStore.getState();
+  const current = state.nav.selectedLocation;
+  await window.reduxActions.nav.changeLocation({
+    ...current,
+    tab: NavTab.Chats,
+    details: {
+      ...current.details,
+      conversationId,
+    },
+  });
+}
+
+function serialiseMessage(message: Record<string, unknown>): Record<string, unknown> {
+  const attachments = Array.isArray(message.attachments)
+    ? message.attachments.map((attachment: Record<string, unknown>) => ({
+        contentType: attachment.contentType ?? null,
+        fileName: attachment.fileName ?? null,
+        size: attachment.size ?? null,
+        flags: attachment.flags ?? null,
+      }))
+    : [];
+  return {
+    id: message.id ?? null,
+    conversationId: message.conversationId ?? null,
+    body: message.body ?? null,
+    type: message.type ?? null,
+    sentAt: message.sent_at ?? null,
+    receivedAt: message.received_at ?? null,
+    isErased: Boolean(message.isErased),
+    attachments,
+  };
+}
+
+async function getMessages(params: Record<string, unknown>): Promise<Array<Record<string, unknown>>> {
+  const conversationId = String(params.conversationId ?? '');
+  if (!conversationId) throw new Error('conversationId is required.');
+  await openConversation(conversationId);
+
+  const limit = Math.max(1, Math.min(100, Number(params.limit) || 50));
+  const deadline = Date.now() + 15_000;
+  let messageState;
+  while (Date.now() < deadline) {
+    const state = window.reduxStore.getState();
+    messageState = state.conversations?.messagesByConversation?.[conversationId];
+    if (messageState) break;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  if (!messageState) return [];
+
+  const state = window.reduxStore.getState();
+  const lookup = state.conversations?.messagesLookup ?? {};
+  const ids = Array.isArray(messageState.messageIds)
+    ? messageState.messageIds.slice(-limit)
+    : [];
+  return ids
+    .map(id => lookup[id])
+    .filter(Boolean)
+    .map(message => serialiseMessage(message));
+}
+
+async function dispatchRequest(
+  method: string,
+  params: Record<string, unknown>
+): Promise<unknown> {
+  if (method === 'getStatus' || method === 'ping') return getStatus();
+  if (method === 'startLink') {
+    const state = window.reduxStore.getState();
+    if (state.user?.ourAci) return { alreadyLinked: true };
+    await window.reduxActions.installer.startInstaller();
+    return getStatus();
+  }
+  if (method === 'getConversations') return getConversations();
+  if (method === 'getMessages') return getMessages(params);
+  if (method === 'openConversation') {
+    const conversationId = String(params.conversationId ?? '');
+    if (!conversationId) throw new Error('conversationId is required.');
+    await openConversation(conversationId);
+    return { opened: true };
+  }
+  if (method === 'sendMessage') {
+    const conversationId = String(params.conversationId ?? '');
+    const text = String(params.text ?? '');
+    if (!conversationId || !text.trim()) throw new Error('conversationId and text are required.');
+    if (text.length > 10_000) throw new Error('Message exceeds the 10,000 character limit.');
+    await window.reduxActions.composer.sendMultiMediaMessage(conversationId, {
+      message: text,
+    });
+    return { queued: true };
+  }
+  throw new Error('Unsupported Signal agent method: ' + method);
+}
+
+function attachAgentBridge(): void {
+  if (attached || !window.reduxStore) return;
+  attached = true;
+
+  ipcRenderer.on(
+    'next-stop-ashore:agent-request',
+    (_event, request: AgentRequest) => {
+      void dispatchRequest(request.method, request.params ?? {})
+        .then(result => {
+          ipcRenderer.send('next-stop-ashore:agent-response', {
+            id: request.id,
+            ok: true,
+            result,
+          });
+        })
+        .catch(error => {
+          ipcRenderer.send('next-stop-ashore:agent-response', {
+            id: request.id,
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+    }
+  );
+
+  let previous = window.reduxStore.getState();
+  window.reduxStore.subscribe(() => {
+    const next = window.reduxStore.getState();
+    if (next.user !== previous.user || next.installer !== previous.installer) {
+      ipcRenderer.send('next-stop-ashore:agent-event', {
+        name: 'account-state-changed',
+        payload: getStatus(),
+      });
+    }
+    if (next.conversations?.conversationLookup !== previous.conversations?.conversationLookup) {
+      ipcRenderer.send('next-stop-ashore:agent-event', {
+        name: 'conversations-changed',
+        payload: null,
+      });
+    }
+    if (next.conversations?.messagesLookup !== previous.conversations?.messagesLookup) {
+      ipcRenderer.send('next-stop-ashore:agent-event', {
+        name: 'messages-changed',
+        payload: null,
+      });
+    }
+    previous = next;
+  });
+
+  ipcRenderer.send('next-stop-ashore:agent-renderer-ready');
+}

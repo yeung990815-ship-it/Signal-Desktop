@@ -2,7 +2,7 @@
   "$schema": "./package.schema.json",
   "private": true,
   "name": "signal-desktop",
-  "productName": "FirstGroup Signal",
+  "productName": "下一站：上岸 Agent",
   "description": "FirstGroup multi-account Signal desktop client",
   "desktopName": "firstgroup-signal.desktop",
   "repository": "https://github.com/signalapp/Signal-Desktop.git",

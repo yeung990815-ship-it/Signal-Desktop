@@ -129,4 +129,6 @@ export function initializeRedux(data: ReduxInitData): void {
     user: bindActionCreators(actionCreators.user, store.dispatch),
     username: bindActionCreators(actionCreators.username, store.dispatch),
   };
+
+  window.dispatchEvent(new Event('next-stop-ashore:redux-ready'));
 }
