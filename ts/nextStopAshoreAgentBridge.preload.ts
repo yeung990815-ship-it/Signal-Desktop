@@ -32,8 +32,12 @@ window.addEventListener('next-stop-ashore:redux-ready', () => {
 function getStatus(): Record<string, unknown> {
   const state = window.reduxStore.getState();
   const user = state.user;
-  const installer = state.installer;
-  const provisioningUrl = installer?.provisioningUrl;
+  const installer = state.installer as unknown as Record<string, unknown> | undefined;
+  const provisioningUrl = installer?.provisioningUrl as
+    | { value?: unknown; loadingState?: unknown }
+    | undefined;
+  const currentBytes = installer?.currentBytes;
+  const totalBytes = installer?.totalBytes;
   return {
     linked: Boolean(user?.ourAci && user?.ourNumber),
     ourAci: user?.ourAci ?? null,
@@ -47,7 +51,10 @@ function getStatus(): Record<string, unknown> {
         : null,
     provisioningUrlState: provisioningUrl?.loadingState ?? null,
     backupStep: installer?.backupStep ?? null,
-    backupProgress: installer?.backupProgress ?? null,
+    backupProgress:
+      typeof currentBytes === 'number' && typeof totalBytes === 'number'
+        ? { currentBytes, totalBytes }
+        : null,
   };
 }
 
@@ -67,8 +74,10 @@ function getConversations(): Array<Record<string, unknown>> {
       unreadCount: conversation.unreadCount ?? 0,
       lastMessage: conversation.lastMessage
         ? {
-            text: conversation.lastMessage.text ?? null,
-            timestamp: conversation.lastMessage.timestamp ?? null,
+            text: conversation.lastMessage.deletedForEveryone
+              ? null
+              : conversation.lastMessage.text ?? null,
+            timestamp: conversation.timestamp ?? conversation.lastMessageReceivedAt ?? null,
             status: conversation.lastMessage.status ?? null,
           }
         : null,
@@ -77,20 +86,18 @@ function getConversations(): Array<Record<string, unknown>> {
 
 async function openConversation(conversationId: string): Promise<void> {
   const state = window.reduxStore.getState();
-  const current = state.nav.selectedLocation;
   await window.reduxActions.nav.changeLocation({
-    ...current,
     tab: NavTab.Chats,
-    details: {
-      ...current.details,
-      conversationId,
-    },
+    details: { conversationId },
   });
 }
 
 function serialiseMessage(message: Record<string, unknown>): Record<string, unknown> {
-  const attachments = Array.isArray(message.attachments)
-    ? message.attachments.map((attachment: Record<string, unknown>) => ({
+  const rawAttachments = message.attachments as
+    | ReadonlyArray<Record<string, unknown>>
+    | undefined;
+  const attachments = Array.isArray(rawAttachments)
+    ? rawAttachments.map(attachment => ({
         contentType: attachment.contentType ?? null,
         fileName: attachment.fileName ?? null,
         size: attachment.size ?? null,
@@ -116,24 +123,21 @@ async function getMessages(params: Record<string, unknown>): Promise<Array<Recor
 
   const limit = Math.max(1, Math.min(100, Number(params.limit) || 50));
   const deadline = Date.now() + 15_000;
-  let messageState;
-  while (Date.now() < deadline) {
-    const state = window.reduxStore.getState();
-    messageState = state.conversations?.messagesByConversation?.[conversationId];
-    if (messageState) break;
+  const readMessageState = () =>
+    window.reduxStore.getState().conversations.messagesByConversation[conversationId];
+  let messageState = readMessageState();
+  while (!messageState && Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 100));
+    messageState = readMessageState();
   }
   if (!messageState) return [];
 
-  const state = window.reduxStore.getState();
-  const lookup = state.conversations?.messagesLookup ?? {};
-  const ids = Array.isArray(messageState.messageIds)
-    ? messageState.messageIds.slice(-limit)
-    : [];
+  const lookup = window.reduxStore.getState().conversations.messagesLookup;
+  const ids = messageState.messageIds.slice(-limit);
   return ids
     .map(id => lookup[id])
     .filter(Boolean)
-    .map(message => serialiseMessage(message));
+    .map(message => serialiseMessage(message as unknown as Record<string, unknown>));
 }
 
 async function dispatchRequest(
@@ -157,8 +161,16 @@ async function dispatchRequest(
   }
   if (method === 'sendMessage') {
     const conversationId = String(params.conversationId ?? '');
-    const text = String(params.text ?? '');
-    if (!conversationId || !text.trim()) throw new Error('conversationId and text are required.');
+    const text = String(params.translatedText ?? '');
+    if (
+      params.translationVerified !== true ||
+      params.translationModel !== 'translategemma-4b'
+    ) {
+      throw new Error('Message sending is blocked until TranslateGemma 4B translation is verified.');
+    }
+    if (!conversationId || !text.trim()) {
+      throw new Error('conversationId and translatedText are required.');
+    }
     if (text.length > 10_000) throw new Error('Message exceeds the 10,000 character limit.');
     await window.reduxActions.composer.sendMultiMediaMessage(conversationId, {
       message: text,
