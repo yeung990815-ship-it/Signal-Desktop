@@ -78,14 +78,15 @@ function getConversations(): Array<Record<string, unknown>> {
               ? null
               : conversation.lastMessage.text ?? null,
             timestamp: conversation.timestamp ?? conversation.lastMessageReceivedAt ?? null,
-            status: conversation.lastMessage.status ?? null,
+            status: conversation.lastMessage.deletedForEveryone
+              ? null
+              : conversation.lastMessage.status ?? null,
           }
         : null,
     }));
 }
 
 async function openConversation(conversationId: string): Promise<void> {
-  const state = window.reduxStore.getState();
   await window.reduxActions.nav.changeLocation({
     tab: NavTab.Chats,
     details: { conversationId },
