@@ -163,7 +163,10 @@ function App(): ReactElement {
     try {
       const result = await window.nextStopAshore.listAccounts();
       setAccounts(result);
-      if (!selectedAccountId && result.length > 0) {
+      if (
+        result.length > 0 &&
+        (!selectedAccountId || !result.some(account => account.id === selectedAccountId))
+      ) {
         setSelectedAccountId(result[0]!.id);
       }
     } catch (cause) {

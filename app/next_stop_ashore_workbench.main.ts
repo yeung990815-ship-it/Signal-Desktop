@@ -65,6 +65,9 @@ type Runtime = {
   client?: AgentIpcClient;
   starting?: Promise<void>;
   error?: string;
+  stopping?: boolean;
+  reconnectAttempts?: number;
+  reconnectTimer?: NodeJS.Timeout;
 };
 
 const CONFIG_VERSION = 1;
@@ -149,6 +152,21 @@ function delay(milliseconds: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, milliseconds));
 }
 
+function scheduleReconnect(record: StoredAccount, runtime: Runtime): void {
+  if (shuttingDown || runtime.stopping || runtime.reconnectTimer) return;
+  const attempts = runtime.reconnectAttempts ?? 0;
+  const waitMs = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
+  runtime.reconnectAttempts = attempts + 1;
+  runtime.reconnectTimer = setTimeout(() => {
+    runtime.reconnectTimer = undefined;
+    void startAgent(record.id).catch(error => {
+      runtime.error = error instanceof Error ? error.message : String(error);
+      publish('account-reconnect-error', { accountId: record.id, error: runtime.error });
+      scheduleReconnect(record, runtime);
+    });
+  }, waitMs);
+}
+
 function publish(name: string, payload: unknown): void {
   const window = getWorkbenchWindow?.();
   if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
@@ -211,6 +229,7 @@ async function waitForAgent(record: StoredAccount, runtime: Runtime): Promise<vo
         ? undefined
         : 'Signal account process stopped (' + (code ?? signal ?? 'unknown') + ').';
       publish('account-process-exited', { accountId: record.id, error: runtime.error });
+      scheduleReconnect(record, runtime);
     });
     child.once('error', error => {
       runtime.error = error.message;
@@ -251,6 +270,11 @@ async function connectToAgent(
       await client.connect();
       runtime.client = client;
       runtime.error = undefined;
+      runtime.reconnectAttempts = 0;
+      client.on('disconnected', () => {
+        if (runtime.client === client) runtime.client = undefined;
+        scheduleReconnect(record, runtime);
+      });
       client.on('event', (name: string, payload: unknown) => {
         publish(name, { accountId: record.id, payload });
       });
@@ -273,6 +297,11 @@ async function startAgent(accountId: string): Promise<void> {
     runtimes.set(accountId, runtime);
   }
   if (runtime.client?.connected) return;
+  runtime.stopping = false;
+  if (runtime.reconnectTimer) {
+    clearTimeout(runtime.reconnectTimer);
+    runtime.reconnectTimer = undefined;
+  }
   if (runtime.starting) return runtime.starting;
 
   runtime.starting = waitForAgent(record, runtime)
@@ -290,6 +319,11 @@ async function startAgent(accountId: string): Promise<void> {
 async function stopAgent(accountId: string): Promise<void> {
   const runtime = runtimes.get(accountId);
   if (!runtime) return;
+  runtime.stopping = true;
+  if (runtime.reconnectTimer) {
+    clearTimeout(runtime.reconnectTimer);
+    runtime.reconnectTimer = undefined;
+  }
   const client = runtime.client;
   const child = runtime.child;
   if (client?.connected) {
@@ -573,6 +607,8 @@ export function installNextStopAshoreWorkbench(
   app.on('before-quit', () => {
     shuttingDown = true;
     for (const runtime of runtimes.values()) {
+      runtime.stopping = true;
+      if (runtime.reconnectTimer) clearTimeout(runtime.reconnectTimer);
       runtime.client?.close();
       runtime.child?.kill();
     }
