@@ -173,87 +173,98 @@ function makeAgentConfig(record: StoredAccount, token: string): string {
 
 async function waitForAgent(record: StoredAccount, runtime: Runtime): Promise<void> {
   const token = decryptToken(record);
-  const configPath = join(
-    app.getPath('temp'),
-    'next-stop-ashore-agent-' + record.id + '-' + randomUUID() + '.json'
-  );
-  await writeFile(configPath, makeAgentConfig(record, token), {
-    encoding: 'utf8',
-    mode: 0o600,
-    flag: 'wx',
-  });
+  let child = runtime.child;
 
-  const args = [
-    ...(app.isPackaged ? [] : [app.getAppPath()]),
-    '--next-stop-ashore-agent',
-    '--next-stop-ashore-profile',
-    record.id,
-    '--next-stop-ashore-agent-config',
-    configPath,
-  ];
+  if (!child || child.exitCode !== null) {
+    const configPath = join(
+      app.getPath('temp'),
+      'next-stop-ashore-agent-' + record.id + '-' + randomUUID() + '.json'
+    );
+    await writeFile(configPath, makeAgentConfig(record, token), {
+      encoding: 'utf8',
+      mode: 0o600,
+      flag: 'wx',
+    });
 
-  const child = spawn(process.execPath, args, {
-    cwd: app.getAppPath(),
-    detached: true,
-    windowsHide: true,
-    stdio: 'ignore',
-  });
-  runtime.child = child;
-  child.unref();
-  child.once('exit', (code, signal) => {
-    runtime.client?.close();
-    runtime.client = undefined;
-    runtime.child = undefined;
-    runtime.error = shuttingDown
-      ? undefined
-      : 'Signal account process stopped (' + (code ?? signal ?? 'unknown') + ').';
-    publish('account-process-exited', { accountId: record.id, error: runtime.error });
-  });
-  child.once('error', error => {
-    runtime.error = error.message;
-    publish('account-process-error', { accountId: record.id, error: error.message });
-  });
+    const args = [
+      ...(app.isPackaged ? [] : [app.getAppPath()]),
+      '--next-stop-ashore-agent',
+      '--next-stop-ashore-profile',
+      record.id,
+      '--next-stop-ashore-agent-config',
+      configPath,
+    ];
 
-  let lastError = 'Signal agent did not become ready.';
-  try {
-    for (let attempt = 0; attempt < 90; attempt += 1) {
-      if (shuttingDown) throw new Error('Workbench is shutting down.');
-      if (child.exitCode !== null) {
-        throw new Error('Signal agent exited before connecting (' + child.exitCode + ').');
-      }
+    child = spawn(process.execPath, args, {
+      cwd: app.getAppPath(),
+      detached: true,
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    runtime.child = child;
+    child.unref();
+    child.once('exit', (code, signal) => {
+      runtime.client?.close();
+      runtime.client = undefined;
+      runtime.child = undefined;
+      runtime.error = shuttingDown
+        ? undefined
+        : 'Signal account process stopped (' + (code ?? signal ?? 'unknown') + ').';
+      publish('account-process-exited', { accountId: record.id, error: runtime.error });
+    });
+    child.once('error', error => {
+      runtime.error = error.message;
+      publish('account-process-error', { accountId: record.id, error: error.message });
+    });
 
-      const client = new AgentIpcClient({
-        endpoint: record.endpoint,
-        token,
-        accountId: record.id,
-        timeoutMs: 1_500,
-      });
-      try {
-        await client.connect();
-        runtime.client = client;
-        runtime.error = undefined;
-        client.on('event', (name: string, payload: unknown) => {
-          publish(name, { accountId: record.id, payload });
-        });
-        await client.request('ping', {}, 3_000);
-        await rm(configPath, { force: true });
-        publish('account-connected', { accountId: record.id });
-        return;
-      } catch (error) {
-        client.close();
-        lastError = error instanceof Error ? error.message : String(error);
-        await delay(500);
-      }
+    try {
+      await connectToAgent(record, runtime, token, child);
+    } finally {
+      await rm(configPath, { force: true });
     }
-    throw new Error(lastError);
-  } catch (error) {
-    await rm(configPath, { force: true });
-    child.kill();
-    runtime.child = undefined;
-    throw error;
+    return;
   }
+
+  await connectToAgent(record, runtime, token, child);
 }
 
+async function connectToAgent(
+  record: StoredAccount,
+  runtime: Runtime,
+  token: string,
+  child: ChildProcess
+): Promise<void> {
+  let lastError = 'Signal agent did not become ready.';
+  for (let attempt = 0; attempt < 90; attempt += 1) {
+    if (shuttingDown) throw new Error('Workbench is shutting down.');
+    if (child.exitCode !== null) {
+      throw new Error('Signal agent exited before connecting (' + child.exitCode + ').');
+    }
+
+    const client = new AgentIpcClient({
+      endpoint: record.endpoint,
+      token,
+      accountId: record.id,
+      timeoutMs: 1_500,
+    });
+    try {
+      await client.connect();
+      runtime.client = client;
+      runtime.error = undefined;
+      client.on('event', (name: string, payload: unknown) => {
+        publish(name, { accountId: record.id, payload });
+      });
+      await client.request('ping', {}, 3_000);
+      publish('account-connected', { accountId: record.id });
+      return;
+    } catch (error) {
+      client.close();
+      lastError = error instanceof Error ? error.message : String(error);
+      await delay(500);
+    }
+  }
+  throw new Error(lastError);
+}
 async function startAgent(accountId: string): Promise<void> {
   const record = getRecord(accountId);
   let runtime = runtimes.get(accountId);

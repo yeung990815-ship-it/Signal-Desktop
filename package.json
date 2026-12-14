@@ -476,12 +476,6 @@
       "extraFiles": [],
       "artifactName": "${name}-win-${arch}-${version}.${ext}",
       "icon": "build/icons/win/icon.ico",
-      "publish": [
-        {
-          "provider": "generic",
-          "url": "https://updates.signal.org/desktop"
-        }
-      ],
       "releaseInfo": {
         "vendor": {
           "minOSVersion": "10.0.10240"
@@ -595,6 +589,7 @@
       "config/local-${env.SIGNAL_ENV}.json",
       "bundles/**",
       "background.html",
+      "next-stop-ashore.html",
       "about.html",
       "screenShare.html",
       "settings.html",
