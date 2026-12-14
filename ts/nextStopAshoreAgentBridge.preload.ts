@@ -163,20 +163,26 @@ async function dispatchRequest(
   if (method === 'sendMessage') {
     const conversationId = String(params.conversationId ?? '');
     const text = String(params.translatedText ?? '');
-    if (
+    const originalText = String(params.originalText ?? text);
+    const needsChineseToEnglish = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(originalText);
+    if (needsChineseToEnglish && (
       params.translationVerified !== true ||
       params.translationModel !== 'translategemma-4b'
-    ) {
-      throw new Error('Message sending is blocked until TranslateGemma 4B translation is verified.');
+    )) {
+      throw new Error('Chinese messages require a verified TranslateGemma 4B translation before sending.');
     }
-    if (!conversationId || !text.trim()) {
-      throw new Error('conversationId and translatedText are required.');
+    if (!conversationId || !text.trim() || !originalText.trim()) {
+      throw new Error('conversationId and message text are required.');
     }
-    if (text.length > 10_000) throw new Error('Message exceeds the 10,000 character limit.');
+    if (text.length > 10_000 || originalText.length > 5_000) {
+      throw new Error('Message exceeds the supported character limit.');
+    }
+    const sentAt = Date.now();
     await window.reduxActions.composer.sendMultiMediaMessage(conversationId, {
       message: text,
+      timestamp: sentAt,
     });
-    return { queued: true };
+    return { queued: true, sentAt };
   }
   throw new Error('Unsupported Signal agent method: ' + method);
 }

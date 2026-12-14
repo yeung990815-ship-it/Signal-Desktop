@@ -26,6 +26,10 @@ const api = {
     ipcRenderer.invoke('next-stop-ashore:accounts:restart', accountId),
   translate: (text: string, requestId: string) =>
     ipcRenderer.invoke('next-stop-ashore:translate', text, requestId),
+  listTranslations: (accountId: string, conversationId: string) =>
+    ipcRenderer.invoke('next-stop-ashore:translations:list', accountId, conversationId),
+  saveTranslation: (record: Record<string, unknown>) =>
+    ipcRenderer.invoke('next-stop-ashore:translations:save', record),
   onEvent: (callback: (event: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: unknown) =>
       callback(payload);

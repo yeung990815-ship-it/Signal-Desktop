@@ -49,6 +49,14 @@ type WorkbenchApi = {
   removeAccount: (accountId: string) => Promise<unknown>;
   restartAccount: (accountId: string) => Promise<PublicAccount>;
   translate: (text: string, requestId: string) => Promise<string>;
+  listTranslations: (accountId: string, conversationId: string) => Promise<Array<{
+    messageId: string | null;
+    sentAt: number | null;
+    direction: 'incoming' | 'outgoing';
+    originalText: string;
+    translatedText: string;
+  }>>;
+  saveTranslation: (record: Record<string, unknown>) => Promise<unknown>;
   onEvent: (callback: (event: unknown) => void) => () => void;
 };
 
@@ -77,7 +85,7 @@ function App(): ReactElement {
   const [conversations, setConversations] = useState<Array<Conversation>>([]);
   const [selectedConversationId, setSelectedConversationId] = useState('');
   const [messages, setMessages] = useState<Array<Message>>([]);
-  const [translations, setTranslations] = useState<Record<string, string>>({});
+  const [translations, setTranslations] = useState<Record<string, { originalText: string; translatedText: string }>>({});
   const [draft, setDraft] = useState('');
   const [accountName, setAccountName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -192,7 +200,23 @@ function App(): ReactElement {
         'getMessages',
         { conversationId: selectedConversationId, limit: 80 }
       );
-      setMessages(Array.isArray(result) ? result as Array<Message> : []);
+      const nextMessages = Array.isArray(result) ? result as Array<Message> : [];
+      setMessages(nextMessages);
+      const saved = await window.nextStopAshore.listTranslations(
+        selectedAccount.id,
+        selectedConversationId
+      );
+      const nextTranslations: Record<string, { originalText: string; translatedText: string }> = {};
+      for (const item of saved) {
+        const key = item.messageId || ('sentAt:' + String(item.sentAt));
+        nextTranslations[key] = { originalText: item.originalText, translatedText: item.translatedText };
+        if (item.sentAt != null) nextTranslations['sentAt:' + String(item.sentAt)] = nextTranslations[key]!;
+      }
+      for (const message of nextMessages) {
+        const record = nextTranslations[message.id] || (message.sentAt != null ? nextTranslations['sentAt:' + String(message.sentAt)] : undefined);
+        if (record) nextTranslations[message.id] = record;
+      }
+      setTranslations(nextTranslations);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -241,8 +265,20 @@ function App(): ReactElement {
             message.body,
             'incoming-' + message.id
           );
+          await window.nextStopAshore.saveTranslation({
+            accountId: selectedAccountId,
+            conversationId: selectedConversationId,
+            messageId: message.id,
+            sentAt: message.sentAt,
+            direction: 'incoming',
+            originalText: message.body,
+            translatedText: translated,
+          });
           if (!cancelled) {
-            setTranslations(previous => ({ ...previous, [message.id]: translated }));
+            setTranslations(previous => ({
+              ...previous,
+              [message.id]: { originalText: message.body!, translatedText: translated },
+            }));
           }
         } catch (cause) {
           if (!cancelled) {
@@ -256,7 +292,7 @@ function App(): ReactElement {
     return () => {
       cancelled = true;
     };
-  }, [messages, translations]);
+  }, [messages, translations, selectedAccountId, selectedConversationId]);
 
   const addAccount = async () => {
     const name = accountName.trim() || 'Signal ' + (accounts.length + 1);
@@ -484,11 +520,16 @@ function App(): ReactElement {
               return (
                 <article key={message.id} className={'message-row ' + (outgoing ? 'outgoing' : 'incoming')}>
                   <div className="message-bubble">
-                    {message.body && <div className="message-original">{message.body}</div>}
-                    {!outgoing && translations[message.id] && (
+                    {message.body && (
+                      <div className="message-original">
+                        <small>{words.original}</small>
+                        {translations[message.id]?.originalText || message.body}
+                      </div>
+                    )}
+                    {translations[message.id]?.translatedText && (
                       <div className="message-translation">
                         <small>{words.translated}</small>
-                        {translations[message.id]}
+                        {translations[message.id]!.translatedText}
                       </div>
                     )}
                     <time>{message.sentAt ? new Date(message.sentAt).toLocaleTimeString() : ''}</time>

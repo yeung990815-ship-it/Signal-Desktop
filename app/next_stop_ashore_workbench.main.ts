@@ -41,6 +41,25 @@ type PublicAccount = Readonly<{
   error: string | null;
 }>;
 
+type StoredTranslation = Readonly<{
+  accountId: string;
+  conversationId: string;
+  messageId: string | null;
+  sentAt: number | null;
+  direction: 'incoming' | 'outgoing';
+  encryptedOriginal: string;
+  encryptedTranslation: string;
+  createdAt: number;
+}>;
+
+type PublicTranslation = Readonly<{
+  messageId: string | null;
+  sentAt: number | null;
+  direction: 'incoming' | 'outgoing';
+  originalText: string;
+  translatedText: string;
+}>;
+
 type Runtime = {
   child?: ChildProcess;
   client?: AgentIpcClient;
@@ -63,8 +82,16 @@ let shuttingDown = false;
 let storedAccounts: Array<StoredAccount> | undefined;
 const runtimes = new Map<string, Runtime>();
 
+function accountsDirectory(): string {
+  return join(app.getPath('userData'), 'next-stop-ashore');
+}
+
 function accountsPath(): string {
-  return join(app.getPath('userData'), 'next-stop-ashore', 'accounts.json');
+  return join(accountsDirectory(), 'accounts.json');
+}
+
+function translationsPath(): string {
+  return join(accountsDirectory(), 'translations.json');
 }
 
 async function loadAccounts(): Promise<Array<StoredAccount>> {
@@ -93,7 +120,7 @@ async function loadAccounts(): Promise<Array<StoredAccount>> {
 
 async function saveAccounts(): Promise<void> {
   const path = accountsPath();
-  const directory = join(app.getPath('userData'), 'next-stop-ashore');
+  const directory = accountsDirectory();
   await mkdir(directory, { recursive: true });
   const temporary = path + '.' + randomUUID() + '.tmp';
   await writeFile(temporary, JSON.stringify(storedAccounts ?? [], null, 2), {
@@ -297,6 +324,92 @@ async function listAccounts(): Promise<Array<PublicAccount>> {
   return Promise.all(records.map(getPublicAccount));
 }
 
+async function loadStoredTranslations(): Promise<Array<StoredTranslation>> {
+  try {
+    const parsed = JSON.parse(await readFile(translationsPath(), 'utf8')) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is StoredTranslation => {
+      if (!item || typeof item !== 'object') return false;
+      const value = item as Record<string, unknown>;
+      return (
+        typeof value.accountId === 'string' &&
+        typeof value.conversationId === 'string' &&
+        (value.messageId === null || typeof value.messageId === 'string') &&
+        (value.sentAt === null || typeof value.sentAt === 'number') &&
+        (value.direction === 'incoming' || value.direction === 'outgoing') &&
+        typeof value.encryptedOriginal === 'string' &&
+        typeof value.encryptedTranslation === 'string' &&
+        typeof value.createdAt === 'number'
+      );
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+async function saveStoredTranslations(records: Array<StoredTranslation>): Promise<void> {
+  const path = translationsPath();
+  await mkdir(accountsDirectory(), { recursive: true });
+  const temporary = path + '.' + randomUUID() + '.tmp';
+  await writeFile(temporary, JSON.stringify(records), {
+    encoding: 'utf8',
+    mode: 0o600,
+    flag: 'wx',
+  });
+  await rename(temporary, path);
+}
+
+async function storeTranslation(
+  accountId: string,
+  conversationId: string,
+  messageId: string | null,
+  sentAt: number | null,
+  direction: 'incoming' | 'outgoing',
+  originalText: string,
+  translatedText: string
+): Promise<void> {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('Secure local storage is unavailable; translation pair was not persisted.');
+  }
+  if (!originalText.trim() || !translatedText.trim() || originalText.length > 5_000 || translatedText.length > 10_000) {
+    throw new Error('Translation pair is empty or exceeds the supported length.');
+  }
+  const records = await loadStoredTranslations();
+  const key = accountId + ':' + conversationId + ':' + (messageId ?? String(sentAt));
+  const filtered = records.filter(item =>
+    item.accountId + ':' + item.conversationId + ':' + (item.messageId ?? String(item.sentAt)) !== key
+  );
+  filtered.push({
+    accountId,
+    conversationId,
+    messageId,
+    sentAt,
+    direction,
+    encryptedOriginal: safeStorage.encryptString(originalText).toString('base64'),
+    encryptedTranslation: safeStorage.encryptString(translatedText).toString('base64'),
+    createdAt: Date.now(),
+  });
+  await saveStoredTranslations(filtered.slice(-5_000));
+}
+
+async function listTranslations(
+  accountId: string,
+  conversationId: string
+): Promise<Array<PublicTranslation>> {
+  const records = await loadStoredTranslations();
+  return records
+    .filter(item => item.accountId === accountId && item.conversationId === conversationId)
+    .slice(-200)
+    .map(item => ({
+      messageId: item.messageId,
+      sentAt: item.sentAt,
+      direction: item.direction,
+      originalText: safeStorage.decryptString(Buffer.from(item.encryptedOriginal, 'base64')),
+      translatedText: safeStorage.decryptString(Buffer.from(item.encryptedTranslation, 'base64')),
+    }));
+}
+
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
   const window = getWorkbenchWindow?.();
   if (!window || window.isDestroyed() || event.sender !== window.webContents) {
@@ -379,7 +492,17 @@ export function installNextStopAshoreWorkbench(
       await startAgent(id);
       const runtime = runtimes.get(id);
       if (!runtime?.client) throw new Error('Signal account agent is not connected.');
-      return runtime.client.request(name, safeParams);
+      const result = await runtime.client.request(name, safeParams);
+      if (name === 'sendMessage') {
+        const sent = result as { sentAt?: unknown };
+        const originalText = String(safeParams.originalText ?? safeParams.translatedText ?? '');
+        const translatedText = String(safeParams.translatedText ?? '');
+        const conversationId = String(safeParams.conversationId ?? '');
+        if (typeof sent?.sentAt === 'number' && conversationId) {
+          await storeTranslation(id, conversationId, null, sent.sentAt, 'outgoing', originalText, translatedText);
+        }
+      }
+      return result;
     }
   );
 
@@ -398,6 +521,37 @@ export function installNextStopAshoreWorkbench(
     await stopAgent(id);
     await startAgent(id);
     return getPublicAccount(getRecord(id));
+  });
+
+  ipcMain.handle('next-stop-ashore:translations:list', async (event, accountId: unknown, conversationId: unknown) => {
+    assertTrustedSender(event);
+    const id = String(accountId ?? '');
+    const conversation = String(conversationId ?? '');
+    if (!id || !conversation) return [];
+    return listTranslations(id, conversation);
+  });
+
+  ipcMain.handle('next-stop-ashore:translations:save', async (event, input: unknown) => {
+    assertTrustedSender(event);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new Error('Invalid translation record.');
+    }
+    const value = input as Record<string, unknown>;
+    const accountId = String(value.accountId ?? '');
+    const conversationId = String(value.conversationId ?? '');
+    const messageId = typeof value.messageId === 'string' ? value.messageId : null;
+    const sentAt = typeof value.sentAt === 'number' ? value.sentAt : null;
+    const direction = value.direction === 'outgoing' ? 'outgoing' : 'incoming';
+    await storeTranslation(
+      accountId,
+      conversationId,
+      messageId,
+      sentAt,
+      direction,
+      String(value.originalText ?? ''),
+      String(value.translatedText ?? '')
+    );
+    return { saved: true };
   });
 
   ipcMain.handle('next-stop-ashore:app:version', event => {
