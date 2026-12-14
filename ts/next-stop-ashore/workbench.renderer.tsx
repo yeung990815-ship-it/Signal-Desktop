@@ -1,0 +1,530 @@
+// Copyright 2026 Next Stop Ashore contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import QR from 'qrcode-generator';
+
+type PublicAccount = {
+  id: string;
+  name: string;
+  connected: boolean;
+  linked: boolean;
+  number: string | null;
+  installerStep: string | null;
+  provisioningUrl: string | null;
+  backupStep: string | null;
+  backupProgress: { currentBytes: number; totalBytes: number } | null;
+  error: string | null;
+};
+
+type Conversation = {
+  id: string;
+  title: string;
+  type: string;
+  e164: string | null;
+  unreadCount: number;
+  lastMessage?: { text?: string | null; timestamp?: number | null } | null;
+};
+
+type Message = {
+  id: string;
+  conversationId: string;
+  body: string | null;
+  type: string;
+  sentAt: number | null;
+  receivedAt: number | null;
+};
+
+type WorkbenchApi = {
+  listAccounts: () => Promise<Array<PublicAccount>>;
+  addAccount: (name: string) => Promise<PublicAccount>;
+  startLink: (accountId: string) => Promise<PublicAccount>;
+  request: (
+    accountId: string,
+    method: string,
+    params?: Record<string, unknown>
+  ) => Promise<unknown>;
+  removeAccount: (accountId: string) => Promise<unknown>;
+  restartAccount: (accountId: string) => Promise<PublicAccount>;
+  translate: (text: string, requestId: string) => Promise<string>;
+  onEvent: (callback: (event: unknown) => void) => () => void;
+};
+
+declare global {
+  interface Window {
+    nextStopAshore: WorkbenchApi;
+  }
+}
+
+function isChinese(text: string): boolean {
+  return /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(text);
+}
+
+function qrImage(value: string): string {
+  const qr = QR(0, 'M');
+  qr.addData(value);
+  qr.make();
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    qr.createSvgTag({ cellSize: 5, margin: 3 })
+  );
+}
+
+function App(): JSX.Element {
+  const [accounts, setAccounts] = useState<Array<PublicAccount>>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState('');
+  const [conversations, setConversations] = useState<Array<Conversation>>([]);
+  const [selectedConversationId, setSelectedConversationId] = useState('');
+  const [messages, setMessages] = useState<Array<Message>>([]);
+  const [translations, setTranslations] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState('');
+  const [accountName, setAccountName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [language, setLanguage] = useState<'zh' | 'en'>('zh');
+
+  const selectedAccount = useMemo(
+    () => accounts.find(account => account.id === selectedAccountId),
+    [accounts, selectedAccountId]
+  );
+
+  const words = language === 'zh'
+    ? {
+        subtitle: '海外电商跨语言沟通工作台',
+        accounts: '账号',
+        add: '添加 Signal 账号',
+        accountPlaceholder: '账号名称',
+        conversations: '会话',
+        selectAccount: '先添加并关联一个 Signal 账号',
+        notLinked: '请使用手机 Signal 扫描二维码完成设备关联',
+        scan: '打开手机 Signal，进入 设置 → 已关联设备 → 关联新设备',
+        connected: '后台已连接',
+        offline: '后台未连接',
+        linked: '已关联',
+        linking: '等待手机扫码',
+        history: '历史记录传输',
+        messages: '消息',
+        selectConversation: '选择一个会话开始沟通',
+        inputPlaceholder: '输入中文或英文消息',
+        send: '翻译并发送',
+        translating: '正在本地翻译…',
+        empty: '暂无会话',
+        noMessages: '还没有消息',
+        model: '本地 TranslateGemma 4B',
+        modelNote: '首次使用需准备本地模型和推理运行时',
+        remove: '移除账号',
+        restart: '重启连接',
+        error: '操作未完成',
+        original: '原文',
+        translated: '译文',
+      }
+    : {
+        subtitle: 'Cross-language workspace for overseas commerce',
+        accounts: 'Accounts',
+        add: 'Add Signal account',
+        accountPlaceholder: 'Account name',
+        conversations: 'Conversations',
+        selectAccount: 'Add and link a Signal account first',
+        notLinked: 'Scan the QR code with Signal on your phone',
+        scan: 'Signal mobile: Settings → Linked Devices → Link New Device',
+        connected: 'Agent connected',
+        offline: 'Agent offline',
+        linked: 'Linked',
+        linking: 'Waiting for QR scan',
+        history: 'History transfer',
+        messages: 'Messages',
+        selectConversation: 'Select a conversation',
+        inputPlaceholder: 'Type a Chinese or English message',
+        send: 'Translate and send',
+        translating: 'Translating locally…',
+        empty: 'No conversations',
+        noMessages: 'No messages yet',
+        model: 'Local TranslateGemma 4B',
+        modelNote: 'The local model and inference runtime are required',
+        remove: 'Remove account',
+        restart: 'Restart connection',
+        error: 'Action incomplete',
+        original: 'Original',
+        translated: 'Translation',
+      };
+
+  const refreshAccounts = useCallback(async () => {
+    try {
+      const result = await window.nextStopAshore.listAccounts();
+      setAccounts(result);
+      if (!selectedAccountId && result.length > 0) {
+        setSelectedAccountId(result[0]!.id);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [selectedAccountId]);
+
+  const refreshConversations = useCallback(async () => {
+    if (!selectedAccount?.linked) {
+      setConversations([]);
+      setSelectedConversationId('');
+      setMessages([]);
+      return;
+    }
+    try {
+      const result = await window.nextStopAshore.request(
+        selectedAccount.id,
+        'getConversations'
+      );
+      setConversations(Array.isArray(result) ? result as Array<Conversation> : []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [selectedAccount]);
+
+  const refreshMessages = useCallback(async () => {
+    if (!selectedAccount?.linked || !selectedConversationId) {
+      setMessages([]);
+      return;
+    }
+    try {
+      const result = await window.nextStopAshore.request(
+        selectedAccount.id,
+        'getMessages',
+        { conversationId: selectedConversationId, limit: 80 }
+      );
+      setMessages(Array.isArray(result) ? result as Array<Message> : []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, [selectedAccount, selectedConversationId]);
+
+  useEffect(() => {
+    void refreshAccounts();
+    const timer = window.setInterval(() => void refreshAccounts(), 2_500);
+    const unsubscribe = window.nextStopAshore.onEvent(() => {
+      void refreshAccounts();
+      void refreshConversations();
+    });
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe();
+    };
+  }, [refreshAccounts, refreshConversations]);
+
+  useEffect(() => {
+    void refreshConversations();
+    const timer = window.setInterval(() => void refreshConversations(), 5_000);
+    return () => window.clearInterval(timer);
+  }, [refreshConversations]);
+
+  useEffect(() => {
+    void refreshMessages();
+    const timer = window.setInterval(() => void refreshMessages(), 3_000);
+    return () => window.clearInterval(timer);
+  }, [refreshMessages]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      for (const message of messages.slice(-24)) {
+        if (
+          cancelled ||
+          message.type !== 'incoming' ||
+          !message.body ||
+          isChinese(message.body) ||
+          translations[message.id]
+        ) {
+          continue;
+        }
+        try {
+          const translated = await window.nextStopAshore.translate(
+            message.body,
+            'incoming-' + message.id
+          );
+          if (!cancelled) {
+            setTranslations(previous => ({ ...previous, [message.id]: translated }));
+          }
+        } catch (cause) {
+          if (!cancelled) {
+            setError(cause instanceof Error ? cause.message : String(cause));
+          }
+          break;
+        }
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [messages, translations]);
+
+  const addAccount = async () => {
+    const name = accountName.trim() || 'Signal ' + (accounts.length + 1);
+    setBusy(true);
+    setError('');
+    try {
+      const account = await window.nextStopAshore.addAccount(name);
+      await refreshAccounts();
+      setSelectedAccountId(account.id);
+      setAccountName('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = async () => {
+    if (!selectedAccount || !selectedConversationId || !draft.trim()) return;
+    const originalText = draft.trim();
+    setBusy(true);
+    setError('');
+    try {
+      let outgoingText = originalText;
+      if (isChinese(originalText)) {
+        outgoingText = await window.nextStopAshore.translate(
+          originalText,
+          'outgoing-' + Date.now()
+        );
+      }
+      await window.nextStopAshore.request(
+        selectedAccount.id,
+        'sendMessage',
+        {
+          conversationId: selectedConversationId,
+          originalText,
+          translatedText: outgoingText,
+          translationVerified: true,
+          translationModel: 'translategemma-4b',
+        }
+      );
+      setDraft('');
+      await refreshMessages();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startLink = async () => {
+    if (!selectedAccount) return;
+    setBusy(true);
+    setError('');
+    try {
+      await window.nextStopAshore.startLink(selectedAccount.id);
+      await refreshAccounts();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeAccount = async () => {
+    if (!selectedAccount) return;
+    setBusy(true);
+    try {
+      await window.nextStopAshore.removeAccount(selectedAccount.id);
+      setSelectedAccountId('');
+      setSelectedConversationId('');
+      await refreshAccounts();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restartAccount = async () => {
+    if (!selectedAccount) return;
+    setBusy(true);
+    try {
+      await window.nextStopAshore.restartAccount(selectedAccount.id);
+      await refreshAccounts();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const provisioningUrl = selectedAccount?.provisioningUrl;
+  const qr = provisioningUrl ? qrImage(provisioningUrl) : '';
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand">
+          <div className="brand-mark">上</div>
+          <div>
+            <div className="brand-name">下一站：上岸</div>
+            <div className="brand-subtitle">{words.subtitle}</div>
+          </div>
+        </div>
+        <div className="topbar-actions">
+          <span className="model-indicator"><span className="pulse" />{words.model}</span>
+          <button className="language-button" onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}>
+            {language === 'zh' ? 'English' : '中文'}
+          </button>
+        </div>
+      </header>
+
+      <div className="workspace">
+        <aside className="accounts-panel">
+          <div className="panel-heading">
+            <span>{words.accounts}</span>
+            <span className="count">{accounts.length}</span>
+          </div>
+          <div className="account-add">
+            <input
+              value={accountName}
+              onChange={event => setAccountName(event.target.value)}
+              placeholder={words.accountPlaceholder}
+              maxLength={48}
+            />
+            <button disabled={busy} onClick={() => void addAccount()}>+</button>
+          </div>
+          <div className="account-list">
+            {accounts.map(account => (
+              <button
+                key={account.id}
+                className={'account-item ' + (selectedAccountId === account.id ? 'selected' : '')}
+                onClick={() => {
+                  setSelectedAccountId(account.id);
+                  setSelectedConversationId('');
+                  setMessages([]);
+                }}
+              >
+                <span className="account-avatar">{account.name.slice(0, 1).toUpperCase()}</span>
+                <span className="account-copy">
+                  <strong>{account.name}</strong>
+                  <small>{account.number || (account.linked ? words.linked : words.linking)}</small>
+                </span>
+                <span className={'status-dot ' + (account.connected ? 'online' : '')} />
+              </button>
+            ))}
+            {accounts.length === 0 && <div className="empty-hint">{words.selectAccount}</div>}
+          </div>
+          {selectedAccount && (
+            <div className="account-actions">
+              <button onClick={() => void restartAccount()} disabled={busy}>{words.restart}</button>
+              <button onClick={() => void removeAccount()} disabled={busy}>{words.remove}</button>
+            </div>
+          )}
+          <div className="privacy-note">
+            <strong>{words.model}</strong>
+            <span>{words.modelNote}</span>
+          </div>
+        </aside>
+
+        <section className="conversations-panel">
+          <div className="panel-heading">
+            <span>{words.conversations}</span>
+            <span className="count">{conversations.length}</span>
+          </div>
+          {!selectedAccount?.linked ? (
+            <div className="link-card">
+              <div className="link-status">{selectedAccount?.connected ? words.connected : words.offline}</div>
+              {qr ? <img className="qr-code" src={qr} alt="Signal device-link QR code" /> : <div className="qr-placeholder">QR</div>}
+              <strong>{words.notLinked}</strong>
+              <p>{words.scan}</p>
+              {selectedAccount?.backupStep && (
+                <div className="backup-progress">
+                  {words.history}: {selectedAccount.backupStep}
+                  {selectedAccount.backupProgress && (
+                    <progress
+                      value={selectedAccount.backupProgress.currentBytes}
+                      max={selectedAccount.backupProgress.totalBytes}
+                    />
+                  )}
+                </div>
+              )}
+              <button className="primary-button" onClick={() => void startLink()} disabled={busy || !selectedAccount}>
+                {words.startLink}
+              </button>
+              {selectedAccount?.error && <small className="error-text">{selectedAccount.error}</small>}
+            </div>
+          ) : (
+            <div className="conversation-list">
+              {conversations.map(conversation => (
+                <button
+                  key={conversation.id}
+                  className={'conversation-item ' + (selectedConversationId === conversation.id ? 'selected' : '')}
+                  onClick={() => setSelectedConversationId(conversation.id)}
+                >
+                  <span className="conversation-avatar">{conversation.title.slice(0, 1)}</span>
+                  <span className="conversation-copy">
+                    <strong>{conversation.title}</strong>
+                    <small>{conversation.lastMessage?.text || conversation.type}</small>
+                  </span>
+                  {conversation.unreadCount > 0 && <span className="unread">{conversation.unreadCount}</span>}
+                </button>
+              ))}
+              {conversations.length === 0 && <div className="empty-hint">{words.empty}</div>}
+            </div>
+          )}
+        </section>
+
+        <main className="chat-panel">
+          <div className="chat-heading">
+            <div>
+              <strong>{selectedConversationId ? conversations.find(item => item.id === selectedConversationId)?.title : words.messages}</strong>
+              <small>{selectedAccount?.number || selectedAccount?.name || words.selectConversation}</small>
+            </div>
+            <span className={'connection-label ' + (selectedAccount?.connected ? 'connected' : '')}>
+              {selectedAccount?.connected ? words.connected : words.offline}
+            </span>
+          </div>
+          <div className="message-list">
+            {!selectedConversationId && <div className="chat-empty">{words.selectConversation}</div>}
+            {selectedConversationId && messages.length === 0 && <div className="chat-empty">{words.noMessages}</div>}
+            {messages.map(message => {
+              const outgoing = message.type === 'outgoing';
+              return (
+                <article key={message.id} className={'message-row ' + (outgoing ? 'outgoing' : 'incoming')}>
+                  <div className="message-bubble">
+                    {message.body && <div className="message-original">{message.body}</div>}
+                    {!outgoing && translations[message.id] && (
+                      <div className="message-translation">
+                        <small>{words.translated}</small>
+                        {translations[message.id]}
+                      </div>
+                    )}
+                    <time>{message.sentAt ? new Date(message.sentAt).toLocaleTimeString() : ''}</time>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <div className="composer">
+            <textarea
+              value={draft}
+              onChange={event => setDraft(event.target.value)}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
+              placeholder={words.inputPlaceholder}
+              disabled={!selectedAccount?.linked || !selectedConversationId || busy}
+            />
+            <button className="primary-button" onClick={() => void send()} disabled={!draft.trim() || busy || !selectedConversationId}>
+              {busy ? words.translating : words.send}
+            </button>
+          </div>
+        </main>
+      </div>
+
+      {error && (
+        <div className="toast-error" role="alert">
+          <strong>{words.error}</strong>
+          <span>{error}</span>
+          <button onClick={() => setError('')}>×</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const root = document.getElementById('root');
+if (!root) throw new Error('Workbench root element is missing.');
+createRoot(root).render(<App />);
