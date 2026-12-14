@@ -77,6 +77,12 @@ import {
   readNextStopAshoreAgentConfig,
   startNextStopAshoreAgent,
 } from './next_stop_ashore_agent.main.ts';
+import {
+  createNextStopAshoreWorkbenchWindow,
+  installNextStopAshoreWorkbench,
+  startSavedNextStopAshoreAgents,
+} from './next_stop_ashore_workbench.main.ts';
+import './NextStopAshoreTranslation.main.ts';
 
 // We generally want to pull in our own modules after this point, after the user
 //   data directory has been set.
@@ -250,6 +256,10 @@ if (hasNextStopAshoreAgentFlag !== (nextStopAshoreAgentConfig !== undefined)) {
   );
 }
 const isNextStopAshoreAgent = hasNextStopAshoreAgentFlag;
+const isNextStopAshoreWorkbench = process.argv.includes('--next-stop-ashore-workbench');
+if (isNextStopAshoreAgent && isNextStopAshoreWorkbench) {
+  throw new Error('An agent process cannot also start the workbench window.');
+}
 ipc.handle('next-stop-ashore:agent-mode', () => isNextStopAshoreAgent);
 
 const DISABLE_SCREEN_SECURITY = process.argv.some(
@@ -1275,7 +1285,7 @@ ipc.on('prompt-os-auth', async (event, { reason, localeString }) => {
 
 let isReadyForUpdates = false;
 async function readyForUpdates() {
-  if (isNextStopAshoreAgent || isReadyForUpdates) {
+  if (isNextStopAshoreAgent || isNextStopAshoreWorkbench || isReadyForUpdates) {
     return;
   }
 
@@ -2548,11 +2558,20 @@ app.on('ready', async () => {
 
   appStartInitialSpellcheckSetting = await getSpellCheckSetting();
 
-  // Run window preloading in parallel with database initialization.
-  await createWindow();
+  // Run the independent Next Stop Ashore workbench without displaying the
+  // underlying Signal client window. Each Signal account remains in its own
+  // hidden Agent process and isolated userData directory.
+  if (isNextStopAshoreWorkbench) {
+    installNextStopAshoreWorkbench(() => mainWindow);
+    mainWindow = await createNextStopAshoreWorkbenchWindow(rootDir);
+    void startSavedNextStopAshoreAgents();
+  } else {
+    // Run window preloading in parallel with database initialization.
+    await createWindow();
+  }
 
   const { error: sqlError } = await sqlInitPromise;
-  if (sqlError) {
+  if (sqlError && !isNextStopAshoreWorkbench) {
     log.error('sql.initialize was unsuccessful; returning early');
 
     await onDatabaseInitializationError(sqlError);
@@ -2576,7 +2595,7 @@ app.on('ready', async () => {
 
   ready = true;
 
-  if (!isNextStopAshoreAgent) {
+  if (!isNextStopAshoreAgent && !isNextStopAshoreWorkbench) {
     setupMenu();
     systemTrayService = new SystemTrayService({
       i18n: getResolvedMessagesLocale().i18n,
