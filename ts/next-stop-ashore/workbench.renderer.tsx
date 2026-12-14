@@ -369,6 +369,7 @@ function App(): ReactElement {
     try {
       const account = await window.nextStopAshore.addAccount(name);
       await refreshAccounts();
+      setShowAllAccounts(false);
       setSelectedAccountId(account.id);
       setAccountName('');
     } catch (cause) {
