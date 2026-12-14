@@ -122,7 +122,11 @@ jobs:
       - name: Test isolated account profile validation
         shell: pwsh
         run: |
-          pnpm run test-node -- --grep 'getNextStopAshoreProfile|getNextStopAshoreWorkbenchUserDataPath|parseContentRangeHeader'
+          pnpm run test-node -- --grep 'getNextStopAshoreProfile'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run test-node -- --grep 'getNextStopAshoreWorkbenchUserDataPath'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run test-node -- --grep 'parseContentRangeHeader'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test authenticated local Agent IPC
