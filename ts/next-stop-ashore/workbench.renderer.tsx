@@ -28,6 +28,13 @@ type Conversation = {
   lastMessage?: { text?: string | null; timestamp?: number | null } | null;
 };
 
+type TranslationStatus = {
+  runtimeAvailable: boolean;
+  modelDownloaded: boolean;
+  engineRunning: boolean;
+  expectedModelBytes: number;
+};
+
 type Message = {
   id: string;
   conversationId: string;
@@ -57,6 +64,7 @@ type WorkbenchApi = {
     translatedText: string;
   }>>;
   saveTranslation: (record: Record<string, unknown>) => Promise<unknown>;
+  translationStatus: () => Promise<TranslationStatus>;
   onEvent: (callback: (event: unknown) => void) => () => void;
 };
 
@@ -91,6 +99,25 @@ function App(): ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [language, setLanguage] = useState<'zh' | 'en'>('zh');
+  const [translationStatus, setTranslationStatus] = useState<TranslationStatus | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = async () => {
+      try {
+        const status = await window.nextStopAshore.translationStatus();
+        if (!cancelled) setTranslationStatus(status);
+      } catch {
+        if (!cancelled) setTranslationStatus(null);
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 5_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const selectedAccount = useMemo(
     () => accounts.find(account => account.id === selectedAccountId),
@@ -122,6 +149,9 @@ function App(): ReactElement {
         noMessages: '还没有消息',
         model: '本地 TranslateGemma 4B',
         modelNote: '首次使用需准备本地模型和推理运行时',
+        modelRunning: '本地推理运行中',
+        modelReady: '本地模型已就绪',
+        modelMissing: '本地运行时尚未准备',
         remove: '移除账号',
         restart: '重启连接',
         error: '操作未完成',
@@ -152,6 +182,9 @@ function App(): ReactElement {
         noMessages: 'No messages yet',
         model: 'Local TranslateGemma 4B',
         modelNote: 'The local model and inference runtime are required',
+        modelRunning: 'Local inference is running',
+        modelReady: 'Local model is ready',
+        modelMissing: 'Local runtime is not staged yet',
         remove: 'Remove account',
         restart: 'Restart connection',
         error: 'Action incomplete',
@@ -406,7 +439,16 @@ function App(): ReactElement {
           </div>
         </div>
         <div className="topbar-actions">
-          <span className="model-indicator"><span className="pulse" />{words.model}</span>
+          <span className="model-indicator">
+            <span className={'pulse ' + (translationStatus?.engineRunning ? 'ready' : 'not-ready')} />
+            {translationStatus?.engineRunning
+              ? words.modelRunning
+              : translationStatus?.modelDownloaded && translationStatus.runtimeAvailable
+                ? words.modelReady
+                : translationStatus?.runtimeAvailable
+                  ? words.model
+                  : words.modelMissing}
+          </span>
           <button className="language-button" onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}>
             {language === 'zh' ? 'English' : '中文'}
           </button>
@@ -457,7 +499,7 @@ function App(): ReactElement {
           )}
           <div className="privacy-note">
             <strong>{words.model}</strong>
-            <span>{words.modelNote}</span>
+            <span>{translationStatus?.engineRunning ? words.modelRunning : translationStatus?.modelDownloaded ? words.modelReady : translationStatus?.runtimeAvailable ? words.modelNote : words.modelMissing}</span>
           </div>
         </aside>
 
@@ -505,6 +547,14 @@ function App(): ReactElement {
                 </button>
               ))}
               {conversations.length === 0 && <div className="empty-hint">{words.empty}</div>}
+              {selectedAccount.backupStep && (
+                <div className="backup-progress">
+                  {words.history}: {selectedAccount.backupStep}
+                  {selectedAccount.backupProgress && (
+                    <progress value={selectedAccount.backupProgress.currentBytes} max={selectedAccount.backupProgress.totalBytes} />
+                  )}
+                </div>
+              )}
             </div>
           )}
         </section>
