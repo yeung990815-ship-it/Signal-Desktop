@@ -1,0 +1,463 @@
+// Copyright 2026 Next Stop Ashore contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { randomBytes, randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { mkdir, readFile, rm, writeFile, rename } from 'node:fs/promises';
+import { join } from 'node:path';
+import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
+
+import { AgentIpcClient } from '../next-stop-ashore/shared/agent-ipc.cjs';
+
+type StoredAccount = Readonly<{
+  id: string;
+  name: string;
+  endpoint: string;
+  encryptedToken: string;
+  createdAt: number;
+}>;
+
+type AgentStatus = Readonly<{
+  linked?: boolean;
+  ourNumber?: string | null;
+  installerStep?: string | null;
+  provisioningUrl?: string | null;
+  backupStep?: string | null;
+  backupProgress?: { currentBytes: number; totalBytes: number } | null;
+}>;
+
+type PublicAccount = Readonly<{
+  id: string;
+  name: string;
+  connected: boolean;
+  linked: boolean;
+  number: string | null;
+  installerStep: string | null;
+  provisioningUrl: string | null;
+  backupStep: string | null;
+  backupProgress: { currentBytes: number; totalBytes: number } | null;
+  error: string | null;
+}>;
+
+type Runtime = {
+  child?: ChildProcess;
+  client?: AgentIpcClient;
+  starting?: Promise<void>;
+  error?: string;
+};
+
+const CONFIG_VERSION = 1;
+const ALLOWED_METHODS = new Set([
+  'getStatus',
+  'getConversations',
+  'getMessages',
+  'openConversation',
+  'sendMessage',
+]);
+
+let getWorkbenchWindow: (() => BrowserWindow | undefined) | undefined;
+let installed = false;
+let shuttingDown = false;
+let storedAccounts: Array<StoredAccount> | undefined;
+const runtimes = new Map<string, Runtime>();
+
+function accountsPath(): string {
+  return join(app.getPath('userData'), 'next-stop-ashore', 'accounts.json');
+}
+
+async function loadAccounts(): Promise<Array<StoredAccount>> {
+  if (storedAccounts) return storedAccounts;
+  try {
+    const parsed = JSON.parse(await readFile(accountsPath(), 'utf8')) as unknown;
+    if (!Array.isArray(parsed)) throw new Error('Account file must contain an array.');
+    storedAccounts = parsed.filter((item): item is StoredAccount => {
+      if (!item || typeof item !== 'object') return false;
+      const value = item as Record<string, unknown>;
+      return (
+        typeof value.id === 'string' &&
+        /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/.test(value.id) &&
+        typeof value.name === 'string' &&
+        typeof value.endpoint === 'string' &&
+        typeof value.encryptedToken === 'string' &&
+        typeof value.createdAt === 'number'
+      );
+    });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    storedAccounts = [];
+  }
+  return storedAccounts;
+}
+
+async function saveAccounts(): Promise<void> {
+  const path = accountsPath();
+  const directory = join(app.getPath('userData'), 'next-stop-ashore');
+  await mkdir(directory, { recursive: true });
+  const temporary = path + '.' + randomUUID() + '.tmp';
+  await writeFile(temporary, JSON.stringify(storedAccounts ?? [], null, 2), {
+    encoding: 'utf8',
+    mode: 0o600,
+    flag: 'wx',
+  });
+  await rename(temporary, path);
+}
+
+function decryptToken(record: StoredAccount): string {
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('Windows secure storage is unavailable. Account credentials were not opened.');
+  }
+  return safeStorage.decryptString(Buffer.from(record.encryptedToken, 'base64'));
+}
+
+function createEndpoint(accountId: string): string {
+  if (process.platform === 'win32') {
+    return '\\\\.\\pipe\\next-stop-ashore-' + accountId + '-' + randomBytes(6).toString('hex');
+  }
+  return join(app.getPath('temp'), 'next-stop-ashore-' + accountId + '.sock');
+}
+
+function delay(milliseconds: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
+
+function publish(name: string, payload: unknown): void {
+  const window = getWorkbenchWindow?.();
+  if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+    window.webContents.send('next-stop-ashore:event', { name, payload });
+  }
+}
+
+function getRecord(accountId: string): StoredAccount {
+  const record = (storedAccounts ?? []).find(item => item.id === accountId);
+  if (!record) throw new Error('The selected account does not exist.');
+  return record;
+}
+
+function makeAgentConfig(record: StoredAccount, token: string): string {
+  return JSON.stringify({
+    protocolVersion: CONFIG_VERSION,
+    accountId: record.id,
+    endpoint: record.endpoint,
+    token,
+  });
+}
+
+async function waitForAgent(record: StoredAccount, runtime: Runtime): Promise<void> {
+  const token = decryptToken(record);
+  const configPath = join(
+    app.getPath('temp'),
+    'next-stop-ashore-agent-' + record.id + '-' + randomUUID() + '.json'
+  );
+  await writeFile(configPath, makeAgentConfig(record, token), {
+    encoding: 'utf8',
+    mode: 0o600,
+    flag: 'wx',
+  });
+
+  const args = [
+    ...(app.isPackaged ? [] : [app.getAppPath()]),
+    '--next-stop-ashore-agent',
+    '--next-stop-ashore-profile',
+    record.id,
+    '--next-stop-ashore-agent-config',
+    configPath,
+  ];
+
+  const child = spawn(process.execPath, args, {
+    cwd: app.getAppPath(),
+    detached: true,
+    windowsHide: true,
+    stdio: 'ignore',
+  });
+  runtime.child = child;
+  child.unref();
+  child.once('exit', (code, signal) => {
+    runtime.client?.close();
+    runtime.client = undefined;
+    runtime.child = undefined;
+    runtime.error = shuttingDown
+      ? undefined
+      : 'Signal account process stopped (' + (code ?? signal ?? 'unknown') + ').';
+    publish('account-process-exited', { accountId: record.id, error: runtime.error });
+  });
+  child.once('error', error => {
+    runtime.error = error.message;
+    publish('account-process-error', { accountId: record.id, error: error.message });
+  });
+
+  let lastError = 'Signal agent did not become ready.';
+  try {
+    for (let attempt = 0; attempt < 90; attempt += 1) {
+      if (shuttingDown) throw new Error('Workbench is shutting down.');
+      if (child.exitCode !== null) {
+        throw new Error('Signal agent exited before connecting (' + child.exitCode + ').');
+      }
+
+      const client = new AgentIpcClient({
+        endpoint: record.endpoint,
+        token,
+        accountId: record.id,
+        timeoutMs: 1_500,
+      });
+      try {
+        await client.connect();
+        runtime.client = client;
+        runtime.error = undefined;
+        client.on('event', (name: string, payload: unknown) => {
+          publish(name, { accountId: record.id, payload });
+        });
+        await client.request('ping', {}, 3_000);
+        await rm(configPath, { force: true });
+        publish('account-connected', { accountId: record.id });
+        return;
+      } catch (error) {
+        client.close();
+        lastError = error instanceof Error ? error.message : String(error);
+        await delay(500);
+      }
+    }
+    throw new Error(lastError);
+  } catch (error) {
+    await rm(configPath, { force: true });
+    child.kill();
+    runtime.child = undefined;
+    throw error;
+  }
+}
+
+async function startAgent(accountId: string): Promise<void> {
+  const record = getRecord(accountId);
+  let runtime = runtimes.get(accountId);
+  if (!runtime) {
+    runtime = {};
+    runtimes.set(accountId, runtime);
+  }
+  if (runtime.client?.connected) return;
+  if (runtime.starting) return runtime.starting;
+
+  runtime.starting = waitForAgent(record, runtime)
+    .catch(error => {
+      runtime!.error = error instanceof Error ? error.message : String(error);
+      throw error;
+    })
+    .finally(() => {
+      runtime!.starting = undefined;
+    });
+
+  return runtime.starting;
+}
+
+async function stopAgent(accountId: string): Promise<void> {
+  const runtime = runtimes.get(accountId);
+  if (!runtime) return;
+  const client = runtime.client;
+  const child = runtime.child;
+  if (client?.connected) {
+    await client.request('shutdown', {}, 1_500).catch(() => undefined);
+    client.close();
+  }
+  if (child && child.exitCode === null) {
+    await delay(250);
+    if (child.exitCode === null) child.kill();
+  }
+  runtime.client = undefined;
+  runtime.child = undefined;
+  runtime.starting = undefined;
+  runtimes.delete(accountId);
+}
+
+async function getPublicAccount(record: StoredAccount): Promise<PublicAccount> {
+  const runtime = runtimes.get(record.id);
+  let status: AgentStatus = {};
+  if (runtime?.client?.connected) {
+    try {
+      status = (await runtime.client.request('getStatus', {}, 5_000)) as AgentStatus;
+    } catch (error) {
+      runtime.error = error instanceof Error ? error.message : String(error);
+    }
+  }
+  return {
+    id: record.id,
+    name: record.name,
+    connected: Boolean(runtime?.client?.connected),
+    linked: Boolean(status.linked),
+    number: status.ourNumber ?? null,
+    installerStep: status.installerStep ?? null,
+    provisioningUrl: status.provisioningUrl ?? null,
+    backupStep: status.backupStep ?? null,
+    backupProgress: status.backupProgress ?? null,
+    error: runtime?.error ?? null,
+  };
+}
+
+async function listAccounts(): Promise<Array<PublicAccount>> {
+  const records = await loadAccounts();
+  return Promise.all(records.map(getPublicAccount));
+}
+
+function assertTrustedSender(event: IpcMainInvokeEvent): void {
+  const window = getWorkbenchWindow?.();
+  if (!window || window.isDestroyed() || event.sender !== window.webContents) {
+    throw new Error('Untrusted workbench IPC sender.');
+  }
+}
+
+export function installNextStopAshoreWorkbench(
+  getWindow: () => BrowserWindow | undefined
+): void {
+  if (installed) return;
+  installed = true;
+  getWorkbenchWindow = getWindow;
+
+  ipcMain.handle('next-stop-ashore:accounts:list', async event => {
+    assertTrustedSender(event);
+    return listAccounts();
+  });
+
+  ipcMain.handle('next-stop-ashore:accounts:add', async (event, name: unknown) => {
+    assertTrustedSender(event);
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error('Windows secure storage is unavailable; cannot safely store this account.');
+    }
+    const label = String(name ?? '').trim().slice(0, 48);
+    if (!label) throw new Error('Enter an account name first.');
+
+    const records = await loadAccounts();
+    const id = 'a-' + randomBytes(9).toString('hex');
+    const token = randomBytes(32).toString('hex');
+    const record: StoredAccount = {
+      id,
+      name: label,
+      endpoint: createEndpoint(id),
+      encryptedToken: safeStorage.encryptString(token).toString('base64'),
+      createdAt: Date.now(),
+    };
+    records.push(record);
+    storedAccounts = records;
+    await saveAccounts();
+
+    try {
+      await startAgent(id);
+      const runtime = runtimes.get(id);
+      await runtime?.client?.request('startLink', {}, 10_000);
+    } catch (error) {
+      const runtime = runtimes.get(id);
+      if (runtime) runtime.error = error instanceof Error ? error.message : String(error);
+    }
+    return getPublicAccount(record);
+  });
+
+  ipcMain.handle('next-stop-ashore:accounts:start-link', async (event, accountId: unknown) => {
+    assertTrustedSender(event);
+    const id = String(accountId ?? '');
+    await startAgent(id);
+    const runtime = runtimes.get(id);
+    if (!runtime?.client) throw new Error('Signal account agent is not connected.');
+    await runtime.client.request('startLink', {}, 10_000);
+    return getPublicAccount(getRecord(id));
+  });
+
+  ipcMain.handle(
+    'next-stop-ashore:agent:request',
+    async (event, accountId: unknown, method: unknown, params: unknown) => {
+      assertTrustedSender(event);
+      const id = String(accountId ?? '');
+      const name = String(method ?? '');
+      if (!ALLOWED_METHODS.has(name)) throw new Error('Unsupported account operation.');
+      const safeParams =
+        params && typeof params === 'object' && !Array.isArray(params)
+          ? (params as Record<string, unknown>)
+          : {};
+      if (name === 'sendMessage') {
+        const text = String(safeParams.translatedText ?? '');
+        if (!text.trim() || text.length > 10_000) {
+          throw new Error('Message text is empty or exceeds the 10,000 character limit.');
+        }
+      }
+      await startAgent(id);
+      const runtime = runtimes.get(id);
+      if (!runtime?.client) throw new Error('Signal account agent is not connected.');
+      return runtime.client.request(name, safeParams);
+    }
+  );
+
+  ipcMain.handle('next-stop-ashore:accounts:remove', async (event, accountId: unknown) => {
+    assertTrustedSender(event);
+    const id = String(accountId ?? '');
+    await stopAgent(id);
+    storedAccounts = (await loadAccounts()).filter(record => record.id !== id);
+    await saveAccounts();
+    return { removed: true, dataPreserved: true };
+  });
+
+  ipcMain.handle('next-stop-ashore:accounts:restart', async (event, accountId: unknown) => {
+    assertTrustedSender(event);
+    const id = String(accountId ?? '');
+    await stopAgent(id);
+    await startAgent(id);
+    return getPublicAccount(getRecord(id));
+  });
+
+  ipcMain.handle('next-stop-ashore:app:version', event => {
+    assertTrustedSender(event);
+    return app.getVersion();
+  });
+
+  app.on('before-quit', () => {
+    shuttingDown = true;
+    for (const runtime of runtimes.values()) {
+      runtime.client?.close();
+      runtime.child?.kill();
+    }
+    runtimes.clear();
+  });
+}
+
+export async function startSavedNextStopAshoreAgents(): Promise<void> {
+  const records = await loadAccounts();
+  await Promise.all(
+    records.map(async record => {
+      try {
+        await startAgent(record.id);
+      } catch (error) {
+        const runtime = runtimes.get(record.id);
+        if (runtime) runtime.error = error instanceof Error ? error.message : String(error);
+        publish('account-start-error', {
+          accountId: record.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    })
+  );
+}
+
+export async function createNextStopAshoreWorkbenchWindow(
+  rootDir: string
+): Promise<BrowserWindow> {
+  const window = new BrowserWindow({
+    show: false,
+    width: 1500,
+    height: 920,
+    minWidth: 1120,
+    minHeight: 720,
+    autoHideMenuBar: true,
+    title: '下一站：上岸',
+    backgroundColor: '#f5f6f8',
+    webPreferences: {
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      sandbox: true,
+      contextIsolation: true,
+      preload: join(rootDir, 'bundles', 'preload', 'next-stop-ashore.js'),
+    },
+  });
+
+  window.once('ready-to-show', () => window.show());
+  window.on('closed', () => {
+    if (!shuttingDown) app.quit();
+  });
+  await window.loadFile(join(rootDir, 'next-stop-ashore.html'));
+  return window;
+}
