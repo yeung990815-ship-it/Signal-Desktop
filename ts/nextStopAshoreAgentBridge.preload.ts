@@ -232,6 +232,23 @@ function attachAgentBridge(): void {
         name: 'messages-changed',
         payload: null,
       });
+      const oldMessages = previous.conversations?.messagesLookup ?? {};
+      const newMessages = next.conversations?.messagesLookup ?? {};
+      const newIds = Object.keys(newMessages).filter(id => !oldMessages[id]).slice(-32);
+      for (const id of newIds) {
+        const message = newMessages[id];
+        if (!message || message.type !== 'incoming' || message.isErased || message.deletedForEveryone) {
+          continue;
+        }
+        const receivedAt = message.received_at ?? message.sent_at;
+        if (typeof receivedAt !== 'number' || Date.now() - receivedAt > 60_000 || receivedAt - Date.now() > 60_000) {
+          continue;
+        }
+        ipcRenderer.send('next-stop-ashore:agent-event', {
+          name: 'new-incoming-message',
+          payload: { conversationId: message.conversationId, messageId: message.id, receivedAt },
+        });
+      }
     }
     previous = next;
   });

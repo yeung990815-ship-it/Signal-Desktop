@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, ipcMain, Notification, safeStorage } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 
 import { AgentIpcClient } from '../next-stop-ashore/shared/agent-ipc.cjs';
@@ -85,6 +85,7 @@ let installed = false;
 let shuttingDown = false;
 let storedAccounts: Array<StoredAccount> | undefined;
 const runtimes = new Map<string, Runtime>();
+const notifiedMessages = new Set<string>();
 
 function accountsDirectory(): string {
   return join(app.getPath('userData'), 'next-stop-ashore');
@@ -278,6 +279,9 @@ async function connectToAgent(
       });
       client.on('event', (name: string, payload: unknown) => {
         publish(name, { accountId: record.id, payload });
+        if (name === 'new-incoming-message') {
+          void showIncomingNotification(record, runtime, payload);
+        }
       });
       await client.request('ping', {}, 3_000);
       publish('account-connected', { accountId: record.id });
@@ -454,6 +458,35 @@ async function listTranslations(
       originalText: safeStorage.decryptString(Buffer.from(item.encryptedOriginal, 'base64')),
       translatedText: safeStorage.decryptString(Buffer.from(item.encryptedTranslation, 'base64')),
     }));
+}
+
+async function showIncomingNotification(
+  record: StoredAccount,
+  runtime: Runtime,
+  payload: unknown
+): Promise<void> {
+  if (!Notification.isSupported() || !runtime.client?.connected) return;
+  if (!payload || typeof payload !== 'object') return;
+  const value = payload as { conversationId?: unknown; messageId?: unknown };
+  const conversationId = String(value.conversationId ?? '');
+  const messageId = String(value.messageId ?? '');
+  if (!conversationId || !messageId) return;
+  const key = record.id + ':' + messageId;
+  if (notifiedMessages.has(key)) return;
+  notifiedMessages.add(key);
+  if (notifiedMessages.size > 5_000) notifiedMessages.clear();
+  try {
+    const conversations = await runtime.client.request('getConversations', {}, 5_000);
+    if (!Array.isArray(conversations)) return;
+    const conversation = (conversations as Array<{ id?: string; title?: string }>).find(
+      item => item.id === conversationId
+    );
+    const contactName = conversation?.title?.trim();
+    if (!contactName) return;
+    new Notification({ title: record.name, body: contactName }).show();
+  } catch {
+    // Notifications are best-effort and never block message delivery.
+  }
 }
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
