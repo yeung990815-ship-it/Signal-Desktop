@@ -50,9 +50,9 @@ jobs:
           key: next-stop-ashore-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
 
       - name: Run real CPU translation tests
-        run: node scripts/test-translategemma-windows.mjs
+        run: node scripts/test-next-stop-ashore-translategemma-windows.mjs
         env:
-          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
+          NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
   windows-build:
     needs: translategemma-smoke
@@ -100,12 +100,16 @@ jobs:
             'ts/next-stop-ashore/workbench.preload.ts',
             'ts/next-stop-ashore/workbench.renderer.tsx',
             'ts/util/nextStopAshoreProfile.std.ts',
+            'ts/util/nextStopAshoreModelDownload.std.ts',
+            'ts/test-node/util/nextStopAshoreModelDownload_test.std.ts',
             'ts/test-node/util/nextStopAshoreProfile_test.std.ts',
             'next-stop-ashore/shared/agent-ipc.cjs',
             'next-stop-ashore/shared/agent-ipc.d.cts',
             'next-stop-ashore/tests/agent-ipc.test.cjs',
             'scripts/test-next-stop-ashore-profile-isolation.mjs',
-            'scripts/test-translategemma-windows.mjs',
+            'scripts/test-next-stop-ashore-translategemma-windows.mjs',
+            'scripts/prepare-next-stop-ashore-runtime.mjs',
+            'scripts/test-next-stop-ashore-local-ai-packaging.mjs',
             'rolldown.config.ts',
             'package.json',
             'next-stop-ashore.html'
@@ -118,7 +122,7 @@ jobs:
       - name: Test isolated account profile validation
         shell: pwsh
         run: |
-          pnpm run test-node -- --grep 'getNextStopAshoreProfile|getNextStopAshoreWorkbenchUserDataPath'
+          pnpm run test-node -- --grep 'getNextStopAshoreProfile|getNextStopAshoreWorkbenchUserDataPath|parseContentRangeHeader'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test authenticated local Agent IPC
@@ -128,18 +132,18 @@ jobs:
         run: pnpm run test:next-stop-ashore-profiles
 
       - name: Stage the verified local AI runtime
-        run: node scripts/prepare-local-ai-runtime.mjs
+        run: node scripts/prepare-next-stop-ashore-runtime.mjs
         env:
-          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
+          NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
       - name: Verify staged runtime manifest and model delivery policy
-        run: node scripts/test-firstgroup-local-ai-packaging.mjs
+        run: node scripts/test-next-stop-ashore-local-ai-packaging.mjs
 
       - name: Run real translation against the staged runtime
-        run: node scripts/test-translategemma-windows.mjs
+        run: node scripts/test-next-stop-ashore-translategemma-windows.mjs
         env:
-          FIRSTGROUP_RUNTIME_ROOT: ${{ github.workspace }}/build/runtime/local-ai
-          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
+          NEXT_STOP_ASHORE_RUNTIME_ROOT: ${{ github.workspace }}/build/runtime/local-ai
+          NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
       - name: Generate preload cache
         run: pnpm run build:preload-cache
@@ -152,7 +156,7 @@ jobs:
           DISABLE_INSPECT_FUSE: on
 
       - name: Verify packaged local translation runtime
-        run: node scripts/test-firstgroup-local-ai-packaging.mjs --packaged
+        run: node scripts/test-next-stop-ashore-local-ai-packaging.mjs --packaged
 
       - name: Verify portable app and write SHA-256 manifest
         shell: pwsh
