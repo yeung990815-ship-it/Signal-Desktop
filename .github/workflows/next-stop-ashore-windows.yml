@@ -1,0 +1,194 @@
+# Copyright 2026 Next Stop Ashore contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+
+name: Next Stop Ashore Windows x64
+
+on:
+  push:
+    branches:
+      - next-stop-ashore/agent-workbench
+    paths:
+      - '.github/workflows/next-stop-ashore-windows.yml'
+      - 'app/**'
+      - 'ts/**'
+      - 'next-stop-ashore/**'
+      - 'next-stop-ashore.html'
+      - 'build/**'
+      - 'config/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'rolldown.config.ts'
+      - 'scripts/**'
+      - 'stylesheets/**'
+      - 'protos/**'
+      - '.github/actions/setup/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: next-stop-ashore-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  translategemma-smoke:
+    name: Real TranslateGemma 4B CPU inference
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Cache verified TranslateGemma model and llama.cpp runtime
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/next-stop-ashore-translategemma
+          key: next-stop-ashore-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
+
+      - name: Run real CPU translation tests
+        run: node scripts/test-translategemma-windows.mjs
+        env:
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
+
+  windows-build:
+    needs: translategemma-smoke
+    name: Windows x64 workbench build and acceptance
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 1
+
+      - name: Restore verified TranslateGemma model and llama.cpp runtime
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/next-stop-ashore-translategemma
+          key: next-stop-ashore-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
+
+      - name: Set up desktop build environment
+        uses: ./.github/actions/setup
+        with:
+          cache-electron-builder: true
+          install-electron: true
+
+      - name: Prepare production build metadata
+        run: pnpm run prepare-beta-build
+
+      - name: Generate production assets
+        run: pnpm run generate
+
+      - name: Type-check the complete application
+        run: pnpm run check:types
+
+      - name: Format and validate changed source files
+        shell: pwsh
+        run: |
+          $files = @(
+            'app/main.main.ts',
+            'app/user_config.main.ts',
+            'app/next_stop_ashore_agent.main.ts',
+            'app/next_stop_ashore_workbench.main.ts',
+            'app/NextStopAshoreTranslation.main.ts',
+            'ts/nextStopAshoreAgentBridge.preload.ts',
+            'ts/next-stop-ashore/workbench.preload.ts',
+            'ts/next-stop-ashore/workbench.renderer.tsx',
+            'ts/util/nextStopAshoreProfile.std.ts',
+            'ts/test-node/util/nextStopAshoreProfile_test.std.ts',
+            'next-stop-ashore/shared/agent-ipc.cjs',
+            'next-stop-ashore/shared/agent-ipc.d.cts',
+            'next-stop-ashore/tests/agent-ipc.test.cjs',
+            'scripts/test-next-stop-ashore-profile-isolation.mjs',
+            'scripts/test-translategemma-windows.mjs',
+            'rolldown.config.ts',
+            'package.json',
+            'next-stop-ashore.html'
+          )
+          pnpm exec prettier --write $files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec prettier --check $files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test isolated account profile validation
+        shell: pwsh
+        run: |
+          pnpm run test-node -- --grep 'getNextStopAshoreProfile|getNextStopAshoreWorkbenchUserDataPath'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test authenticated local Agent IPC
+        run: pnpm run test:agent-ipc
+
+      - name: Test simultaneous account process isolation
+        run: pnpm run test:next-stop-ashore-profiles
+
+      - name: Stage the verified local AI runtime
+        run: node scripts/prepare-local-ai-runtime.mjs
+        env:
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
+
+      - name: Verify staged runtime manifest and model delivery policy
+        run: node scripts/test-firstgroup-local-ai-packaging.mjs
+
+      - name: Run real translation against the staged runtime
+        run: node scripts/test-translategemma-windows.mjs
+        env:
+          FIRSTGROUP_RUNTIME_ROOT: ${{ github.workspace }}/build/runtime/local-ai
+          FIRSTGROUP_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
+
+      - name: Generate preload cache
+        run: pnpm run build:preload-cache
+        env:
+          ARTIFACTS_DIR: artifacts/win
+
+      - name: Build unsigned Windows x64 portable application
+        run: pnpm run build:release --win portable --x64 --publish=never
+        env:
+          DISABLE_INSPECT_FUSE: on
+
+      - name: Verify packaged local translation runtime
+        run: node scripts/test-firstgroup-local-ai-packaging.mjs --packaged
+
+      - name: Verify portable app and write SHA-256 manifest
+        shell: pwsh
+        run: |
+          $portable = @(Get-ChildItem -Path release -Filter *.exe -File)
+          if ($portable.Count -eq 0) {
+            throw 'No Windows x64 portable executable was produced.'
+          }
+          $unpacked = Join-Path 'release/win-unpacked' 'NextStopAshore.exe'
+          if (-not (Test-Path -LiteralPath $unpacked -PathType Leaf)) {
+            throw 'The unpacked NextStopAshore application executable is missing.'
+          }
+          $manifest = @()
+          foreach ($file in $portable) {
+            if ($file.Length -le 0) {
+              throw ('Portable executable is empty: ' + $file.FullName)
+            }
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+            $manifest += "$hash  $($file.Name)"
+            Write-Host ('Portable app: ' + $file.FullName)
+            Write-Host ('SHA256: ' + $hash)
+            Write-Host ('Bytes: ' + $file.Length)
+          }
+          $manifest | Set-Content -LiteralPath 'release/Next-Stop-Ashore-SHA256.txt' -Encoding ascii
+
+      - name: Archive the complete source revision
+        shell: bash
+        run: git archive --format=zip --output=release/Next-Stop-Ashore-source.zip HEAD
+
+      - name: Upload portable app, source and checksums
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: next-stop-ashore-windows-x64-${{ github.sha }}
+          path: |
+            release/*.exe
+            release/Next-Stop-Ashore-source.zip
+            release/Next-Stop-Ashore-SHA256.txt
+          if-no-files-found: error
+          retention-days: 14

@@ -9,7 +9,6 @@ on:
     branches:
       - firstgroup/integration
       - firstgroup/phase1-multi-account
-      - next-stop-ashore/agent-workbench
     paths:
       - '.github/workflows/firstgroup-windows-baseline.yml'
       - 'app/**'
