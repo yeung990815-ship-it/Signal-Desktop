@@ -723,7 +723,8 @@ async function translateChunk(
 async function translateText(
   textValue: unknown,
   sender: WebContents | undefined,
-  requestId: string
+  requestId: string,
+  accountId: string
 ): Promise<string> {
   const text = String(textValue || '').trim();
   if (!text) {
@@ -734,7 +735,7 @@ async function translateText(
   }
 
   const source = detectSource(text);
-  const key = `${source}: ${text}`;
+  const key = `${accountId}:${source}: ${text}`;
   const cached = translationCache.get(key);
   if (cached) {
     return cached;
@@ -753,16 +754,20 @@ async function translateText(
 
 ipcMain.handle(
   'next-stop-ashore:translate',
-  async (event, text: unknown, requestId: unknown, rawPriority: unknown) => {
+  async (event, text: unknown, requestId: unknown, rawPriority: unknown, rawAccountId: unknown) => {
     if (typeof requestId !== 'string' || requestId.length === 0 || requestId.length > 128) {
       throw new Error('Invalid translation request identifier.');
+    }
+    const accountId = String(rawAccountId ?? '');
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/.test(accountId)) {
+      throw new Error('A valid account scope is required for translation.');
     }
     const priority: TranslationPriority =
       rawPriority === 'outgoing' || rawPriority === 'history'
         ? rawPriority
         : 'incoming';
     return translationQueue.enqueue(
-      () => translateText(text, event.sender, requestId),
+      () => translateText(text, event.sender, requestId, accountId),
       priority
     );
   }
@@ -771,3 +776,10 @@ ipcMain.handle(
 // The detached local inference server is shared across profiles and must not
 // be killed when an individual Signal profile exits. It is restarted on demand
 // after a health check if the process is no longer available.
+
+app.on('before-quit', () => {
+  if (serverProcess && !serverProcess.killed) {
+    serverProcess.kill();
+  }
+  serverProcess = undefined;
+});

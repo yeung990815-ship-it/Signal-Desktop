@@ -48,7 +48,7 @@ type WorkbenchApi = {
   ) => Promise<unknown>;
   removeAccount: (accountId: string) => Promise<unknown>;
   restartAccount: (accountId: string) => Promise<PublicAccount>;
-  translate: (text: string, requestId: string, priority?: 'outgoing' | 'incoming' | 'history') => Promise<string>;
+  translate: (accountId: string, text: string, requestId: string, priority?: 'outgoing' | 'incoming' | 'history') => Promise<string>;
   listTranslations: (accountId: string, conversationId: string) => Promise<Array<{
     messageId: string | null;
     sentAt: number | null;
@@ -265,6 +265,7 @@ function App(): ReactElement {
         }
         try {
           const translated = await window.nextStopAshore.translate(
+            selectedAccountId,
             message.body,
             'incoming-' + message.id,
             'incoming'
@@ -323,6 +324,7 @@ function App(): ReactElement {
       let outgoingText = originalText;
       if (isChinese(originalText)) {
         outgoingText = await window.nextStopAshore.translate(
+          selectedAccount.id,
           originalText,
           'outgoing-' + Date.now(),
           'outgoing'
