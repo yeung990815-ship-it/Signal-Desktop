@@ -1,9 +1,9 @@
-// Copyright 2026 FirstGroup contributors
+// Copyright 2026 Next Stop Ashore contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { app, ipcMain } from 'electron';
 import type { WebContents } from 'electron';
-import { parseContentRangeHeader } from '../ts/util/firstGroupModelDownload.std.ts';
+import { parseContentRangeHeader } from '../ts/util/nextStopAshoreModelDownload.std.ts';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
@@ -783,3 +783,28 @@ app.on('before-quit', () => {
   }
   serverProcess = undefined;
 });
+
+export async function getNextStopAshoreTranslationStatus(): Promise<{
+  runtimeAvailable: boolean;
+  modelDownloaded: boolean;
+  engineRunning: boolean;
+  expectedModelBytes: number;
+}> {
+  const root = runtimeRoot();
+  const serverExe = join(root, 'bin', 'llama-server.exe');
+  const manifestPath = join(root, 'manifest.json');
+  const modelPath = join(
+    app.getPath('appData'),
+    'Next Stop Ashore',
+    'local-ai',
+    'models',
+    MODEL_FILE
+  );
+  const modelSize = await stat(modelPath).then(result => result.size).catch(() => 0);
+  return {
+    runtimeAvailable: existsSync(serverExe) && existsSync(manifestPath),
+    modelDownloaded: modelSize === MODEL_BYTES,
+    engineRunning: await isHealthy(),
+    expectedModelBytes: MODEL_BYTES,
+  };
+}

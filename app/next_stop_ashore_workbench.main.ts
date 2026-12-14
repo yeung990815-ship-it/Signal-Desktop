@@ -10,6 +10,7 @@ import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 
 import { AgentIpcClient } from '../next-stop-ashore/shared/agent-ipc.cjs';
+import { getNextStopAshoreTranslationStatus } from './NextStopAshoreTranslation.main.ts';
 
 type StoredAccount = Readonly<{
   id: string;
@@ -597,6 +598,11 @@ export function installNextStopAshoreWorkbench(
       String(value.translatedText ?? '')
     );
     return { saved: true };
+  });
+
+  ipcMain.handle('next-stop-ashore:translation:status', event => {
+    assertTrustedSender(event);
+    return getNextStopAshoreTranslationStatus();
   });
 
   ipcMain.handle('next-stop-ashore:app:version', event => {
