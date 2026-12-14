@@ -154,20 +154,20 @@ jobs:
         env:
           ARTIFACTS_DIR: artifacts/win
 
-      - name: Build unsigned Windows x64 portable application
-        run: pnpm run build:release --win portable --x64 --publish=never
+      - name: Build unsigned Windows x64 NSIS installer
+        run: pnpm run build:release --win nsis --x64 --publish=never
         env:
           DISABLE_INSPECT_FUSE: on
 
       - name: Verify packaged local translation runtime
         run: node scripts/test-next-stop-ashore-local-ai-packaging.mjs --packaged
 
-      - name: Verify portable app and write SHA-256 manifest
+      - name: Verify Windows installer and write SHA-256 manifest
         shell: pwsh
         run: |
           $portable = @(Get-ChildItem -Path release -Filter *.exe -File)
           if ($portable.Count -eq 0) {
-            throw 'No Windows x64 portable executable was produced.'
+            throw 'No Windows x64 NSIS installer was produced.'
           }
           $unpacked = Join-Path 'release/win-unpacked' 'NextStopAshore.exe'
           if (-not (Test-Path -LiteralPath $unpacked -PathType Leaf)) {
@@ -176,11 +176,11 @@ jobs:
           $manifest = @()
           foreach ($file in $portable) {
             if ($file.Length -le 0) {
-              throw ('Portable executable is empty: ' + $file.FullName)
+              throw ('Windows installer is empty: ' + $file.FullName)
             }
             $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
             $manifest += "$hash  $($file.Name)"
-            Write-Host ('Portable app: ' + $file.FullName)
+            Write-Host ('Installer: ' + $file.FullName)
             Write-Host ('SHA256: ' + $hash)
             Write-Host ('Bytes: ' + $file.Length)
           }
@@ -190,7 +190,7 @@ jobs:
         shell: bash
         run: git archive --format=zip --output=release/Next-Stop-Ashore-source.zip HEAD
 
-      - name: Upload portable app, source and checksums
+      - name: Upload Windows installer, source and checksums
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: next-stop-ashore-windows-x64-${{ github.sha }}

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { assert } from 'chai';
+import { normalize } from 'node:path';
 
 import {
   getNextStopAshoreProfile,
@@ -83,8 +84,10 @@ describe('getNextStopAshoreProfile', () => {
 describe('getNextStopAshoreWorkbenchUserDataPath', () => {
   it('stores the unified workbench in its own application data directory', () => {
     assert.strictEqual(
-      getNextStopAshoreWorkbenchUserDataPath('C:/Users/Employee/AppData/Roaming'),
-      'C:/Users/Employee/AppData/Roaming/Next Stop Ashore Workbench'
+      normalize(
+        getNextStopAshoreWorkbenchUserDataPath('C:/Users/Employee/AppData/Roaming')
+      ),
+      normalize('C:/Users/Employee/AppData/Roaming/Next Stop Ashore Workbench')
     );
   });
 });

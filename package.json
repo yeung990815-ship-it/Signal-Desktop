@@ -487,7 +487,7 @@
       ],
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
@@ -509,7 +509,14 @@
         "url": "https://updates.signal.org/desktop/nsis/nsis-resources-3.4.1.7z",
         "version": "3.4.1-signal",
         "checksum": "161c900098cadd1da1e5e87f339909269d58b00bda788a7c1fb67441ecfd15e6"
-      }
+      },
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "下一站：上岸",
+      "uninstallDisplayName": "下一站：上岸"
     },
     "linux": {
       "executableName": "signal-desktop",
