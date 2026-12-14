@@ -9,6 +9,7 @@ import { start } from './base_config.node.ts';
 import config from './config.main.ts';
 import * as Errors from '../ts/types/errors.std.ts';
 import OS from '../ts/util/os/osMain.node.ts';
+import { getEnvironment, isTestEnvironment } from '../ts/environment.std.ts';
 import {
   getNextStopAshoreProfile,
   getNextStopAshoreProfileUserDataPath,
@@ -17,7 +18,11 @@ import {
 
 let userData: string | undefined;
 const nextStopAshoreProfile = getNextStopAshoreProfile(process.argv);
-const isNextStopAshoreWorkbench = process.argv.includes('--next-stop-ashore-workbench');
+const isNextStopAshoreWorkbench =
+  process.argv.includes('--next-stop-ashore-workbench') ||
+  (!process.argv.includes('--signal-desktop') &&
+    !process.argv.includes('--next-stop-ashore-agent') &&
+    !isTestEnvironment(getEnvironment()));
 // Use separate data directory for benchmarks & development
 if (process.env.SIGNAL_TEST_INFRA_TEST) {
   // Signal-Test-Infra-Private uses this

@@ -382,7 +382,7 @@
     }
   },
   "build": {
-    "appId": "com.firstgroup.signal-desktop",
+    "appId": "com.nextstopashore.desktop",
     "mac": {
       "artifactName": "${name}-mac-${arch}-${version}.${ext}",
       "category": "public.app-category.social-networking",
@@ -472,26 +472,8 @@
       }
     },
     "win": {
-      "executableName": "FirstGroup-Signal",
-      "extraFiles": [
-        {
-          "from": "tools/FirstGroup-Accounts.ps1",
-          "to": "FirstGroup-Accounts.ps1"
-        },
-        {
-          "from": "tools/FirstGroup-Accounts.cmd",
-          "to": "FirstGroup-Accounts.cmd"
-        }
-      ],
-      "signtoolOptions": {
-        "certificateSubjectName": "Signal Messenger, LLC",
-        "certificateSha1": "8D5E3CD800736C5E1FE459A1F5AA48287D4F6EC6",
-        "publisherName": "Signal Messenger, LLC",
-        "sign": "scripts/sign-windows.mjs",
-        "signingHashAlgorithms": [
-          "sha256"
-        ]
-      },
+      "executableName": "NextStopAshore",
+      "extraFiles": [],
       "artifactName": "${name}-win-${arch}-${version}.${ext}",
       "icon": "build/icons/win/icon.ico",
       "publish": [
@@ -510,7 +492,12 @@
         ".node"
       ],
       "target": [
-        "nsis"
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "asarUnpack": [
         "build/icons/win/icon.ico"

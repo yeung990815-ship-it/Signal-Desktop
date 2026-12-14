@@ -256,7 +256,11 @@ if (hasNextStopAshoreAgentFlag !== (nextStopAshoreAgentConfig !== undefined)) {
   );
 }
 const isNextStopAshoreAgent = hasNextStopAshoreAgentFlag;
-const isNextStopAshoreWorkbench = process.argv.includes('--next-stop-ashore-workbench');
+const isNextStopAshoreWorkbench =
+  process.argv.includes('--next-stop-ashore-workbench') ||
+  (!isNextStopAshoreAgent &&
+    !process.argv.includes('--signal-desktop') &&
+    !isTestEnvironment(getEnvironment()));
 if (isNextStopAshoreAgent && isNextStopAshoreWorkbench) {
   throw new Error('An agent process cannot also start the workbench window.');
 }
