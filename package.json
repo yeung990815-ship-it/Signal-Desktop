@@ -3,8 +3,8 @@
   "private": true,
   "name": "signal-desktop",
   "productName": "下一站：上岸",
-  "description": "FirstGroup multi-account Signal desktop client",
-  "desktopName": "firstgroup-signal.desktop",
+  "description": "Independent multi-account AI translation workbench for overseas commerce",
+  "desktopName": "next-stop-ashore.desktop",
   "repository": "https://github.com/signalapp/Signal-Desktop.git",
   "version": "2.0.0-alpha.1",
   "license": "AGPL-3.0-only",
@@ -123,7 +123,6 @@
     "update-signal-symbols": "node scripts/update-signal-symbols.mjs",
     "changeset:version": "changeset version && pnpm install --lockfile-only",
     "changeset:publish": "changeset publish",
-    "test:firstgroup-profiles": "node scripts/test-firstgroup-profile-isolation.mjs",
     "test:agent-ipc": "node --test next-stop-ashore/tests/agent-ipc.test.cjs",
     "test:next-stop-ashore-profiles": "node scripts/test-next-stop-ashore-profile-isolation.mjs"
   },

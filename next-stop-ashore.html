@@ -20,7 +20,7 @@
     .brand-subtitle{font-size:12px;color:#8992a1;margin-top:3px}
     .model-indicator{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid #e2e7ef;border-radius:20px;color:#536174;font-size:12px}
     .pulse,.status-dot{width:8px;height:8px;border-radius:50%;background:#d4a24c}
-    .pulse{background:#4b9b72;box-shadow:0 0 0 3px #e7f4ec}
+    .pulse{background:#d4a24c;box-shadow:0 0 0 3px #f8f0e3}.pulse.ready{background:#4b9b72;box-shadow:0 0 0 3px #e7f4ec}.pulse.not-ready{background:#d4a24c}
     .language-button{border:1px solid #dce2eb;background:#fff;padding:8px 12px;border-radius:8px;color:#42516a}
     .workspace{display:grid;grid-template-columns:250px 310px minmax(480px,1fr);gap:1px;flex:1;min-height:0;background:#e5e8ee}
     .accounts-panel,.conversations-panel,.chat-panel{background:#fff;min-width:0;display:flex;flex-direction:column}
@@ -82,6 +82,6 @@
 </head>
 <body>
   <div id="root"></div>
-  <script src="bundles/dom/next-stop-ashore.js"></script>
+  <script type="module" src="bundles/dom/next-stop-ashore.js"></script>
 </body>
 </html>
