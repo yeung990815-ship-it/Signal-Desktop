@@ -124,7 +124,8 @@
     "changeset:version": "changeset version && pnpm install --lockfile-only",
     "changeset:publish": "changeset publish",
     "test:firstgroup-profiles": "node scripts/test-firstgroup-profile-isolation.mjs",
-    "test:agent-ipc": "node --test next-stop-ashore/tests/agent-ipc.test.cjs"
+    "test:agent-ipc": "node --test next-stop-ashore/tests/agent-ipc.test.cjs",
+    "test:next-stop-ashore-profiles": "node scripts/test-next-stop-ashore-profile-isolation.mjs"
   },
   "optionalDependencies": {
     "fs-xattr": "0.4.0"

@@ -60,6 +60,55 @@ let serverStartPromise: Promise<void> | undefined;
 let serverLogTail = '';
 const translationCache = new Map<string, string>();
 
+type TranslationPriority = 'outgoing' | 'incoming' | 'history';
+type QueuedTranslation = {
+  priority: number;
+  sequence: number;
+  run: () => Promise<string>;
+  resolve: (value: string) => void;
+  reject: (error: Error) => void;
+};
+
+class TranslationQueue {
+  private pending: Array<QueuedTranslation> = [];
+  private active = false;
+  private sequence = 0;
+
+  enqueue(run: () => Promise<string>, priority: TranslationPriority): Promise<string> {
+    if (this.pending.length >= 200) {
+      return Promise.reject(new Error('The local translation queue is full. Please wait for active translations to finish.'));
+    }
+    const rank = priority === 'outgoing' ? 0 : priority === 'incoming' ? 1 : 2;
+    return new Promise((resolve, reject) => {
+      this.pending.push({ priority: rank, sequence: this.sequence++, run, resolve, reject });
+      this.pending.sort((left, right) => left.priority - right.priority || left.sequence - right.sequence);
+      void this.drain();
+    });
+  }
+
+  private async drain(): Promise<void> {
+    if (this.active) return;
+    this.active = true;
+    try {
+      while (this.pending.length > 0) {
+        const item = this.pending.shift();
+        if (!item) continue;
+        try {
+          item.resolve(await item.run());
+        } catch (error) {
+          item.reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      }
+    } finally {
+      this.active = false;
+      if (this.pending.length > 0) void this.drain();
+    }
+  }
+}
+
+const translationQueue = new TranslationQueue();
+
+
 function runtimeRoot(): string {
   return app.isPackaged
     ? join(process.resourcesPath, 'local-ai')
@@ -704,11 +753,18 @@ async function translateText(
 
 ipcMain.handle(
   'next-stop-ashore:translate',
-  async (event, text: unknown, requestId: unknown) => {
+  async (event, text: unknown, requestId: unknown, rawPriority: unknown) => {
     if (typeof requestId !== 'string' || requestId.length === 0 || requestId.length > 128) {
       throw new Error('Invalid translation request identifier.');
     }
-    return translateText(text, event.sender, requestId);
+    const priority: TranslationPriority =
+      rawPriority === 'outgoing' || rawPriority === 'history'
+        ? rawPriority
+        : 'incoming';
+    return translationQueue.enqueue(
+      () => translateText(text, event.sender, requestId),
+      priority
+    );
   }
 );
 

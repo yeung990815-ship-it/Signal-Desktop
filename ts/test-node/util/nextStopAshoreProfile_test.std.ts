@@ -6,6 +6,7 @@ import { assert } from 'chai';
 import {
   getNextStopAshoreProfile,
   getNextStopAshoreProfileUserDataPath,
+  getNextStopAshoreWorkbenchUserDataPath,
 } from '../../util/nextStopAshoreProfile.std.ts';
 
 describe('getNextStopAshoreProfile', () => {
@@ -76,5 +77,14 @@ describe('getNextStopAshoreProfile', () => {
         /Invalid Next Stop Ashore profile ID/
       );
     }
+  });
+});
+
+describe('getNextStopAshoreWorkbenchUserDataPath', () => {
+  it('stores the unified workbench in its own application data directory', () => {
+    assert.strictEqual(
+      getNextStopAshoreWorkbenchUserDataPath('C:/Users/Employee/AppData/Roaming'),
+      'C:/Users/Employee/AppData/Roaming/Next Stop Ashore Workbench'
+    );
   });
 });

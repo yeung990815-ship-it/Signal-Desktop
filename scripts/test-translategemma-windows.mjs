@@ -13,7 +13,7 @@ const ENGINE_SHA256 = 'f4f91398056d28d5259419f683599221972bb3ca5dc062109cccb3e6b
 const MODEL_URL = 'https://huggingface.co/42ailab/TranslateGemma-4B-GGUF/resolve/main/translategemma-4b-it-Q4_K_M.gguf?download=true';
 const MODEL_SHA256 = '7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72';
 const MODEL_BYTES = 2489909312;
-const CACHE = process.env.FIRSTGROUP_MODEL_CACHE || path.join(os.tmpdir(), 'firstgroup-translategemma-smoke');
+const CACHE = process.env.FIRSTGROUP_MODEL_CACHE || path.join(os.tmpdir(), 'translategemma-4b-smoke');
 const STAGED_RUNTIME = process.env.FIRSTGROUP_RUNTIME_ROOT;
 const ENGINE_ZIP = path.join(CACHE, 'llama-b13075-win-cpu-x64.zip');
 const MODEL_FILE = path.join(CACHE, 'translategemma-4b-it-Q4_K_M.gguf');
@@ -72,7 +72,7 @@ async function translate(port, text, instruction) {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
-      model: 'firstgroup-translategemma',
+      model: 'translategemma-4b',
       messages: [{
         role: 'user',
         content: `${instruction}\n\nText:\n${text}`
@@ -126,7 +126,7 @@ if (STAGED_RUNTIME) {
 const port = await freePort();
 const args = [
   '--model', MODEL_FILE,
-  '--alias', 'firstgroup-translategemma',
+  '--alias', 'translategemma-4b',
   '--host', '127.0.0.1',
   '--port', String(port),
   '--ctx-size', '2048',

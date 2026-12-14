@@ -24,8 +24,8 @@ const api = {
     ipcRenderer.invoke('next-stop-ashore:accounts:remove', accountId),
   restartAccount: (accountId: string) =>
     ipcRenderer.invoke('next-stop-ashore:accounts:restart', accountId),
-  translate: (text: string, requestId: string) =>
-    ipcRenderer.invoke('next-stop-ashore:translate', text, requestId),
+  translate: (text: string, requestId: string, priority: 'outgoing' | 'incoming' | 'history' = 'incoming') =>
+    ipcRenderer.invoke('next-stop-ashore:translate', text, requestId, priority),
   listTranslations: (accountId: string, conversationId: string) =>
     ipcRenderer.invoke('next-stop-ashore:translations:list', accountId, conversationId),
   saveTranslation: (record: Record<string, unknown>) =>
