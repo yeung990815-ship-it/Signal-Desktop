@@ -26,6 +26,8 @@ type Conversation = {
   e164: string | null;
   unreadCount: number;
   lastMessage?: { text?: string | null; timestamp?: number | null } | null;
+  accountId?: string;
+  accountName?: string;
 };
 
 type TranslationStatus = {
@@ -90,6 +92,8 @@ function qrImage(value: string): string {
 function App(): ReactElement {
   const [accounts, setAccounts] = useState<Array<PublicAccount>>([]);
   const [selectedAccountId, setSelectedAccountId] = useState('');
+  const [showAllAccounts, setShowAllAccounts] = useState(true);
+  const [conversationSearch, setConversationSearch] = useState('');
   const [conversations, setConversations] = useState<Array<Conversation>>([]);
   const [selectedConversationId, setSelectedConversationId] = useState('');
   const [messages, setMessages] = useState<Array<Message>>([]);
@@ -131,6 +135,8 @@ function App(): ReactElement {
         add: '添加 Signal 账号',
         accountPlaceholder: '账号名称',
         conversations: '会话',
+        allAccounts: '全部账号',
+        searchConversations: '搜索联系人、群组或消息预览',
         selectAccount: '先添加并关联一个 Signal 账号',
         notLinked: '请使用手机 Signal 扫描二维码完成设备关联',
         startLink: '生成关联二维码',
@@ -164,6 +170,8 @@ function App(): ReactElement {
         add: 'Add Signal account',
         accountPlaceholder: 'Account name',
         conversations: 'Conversations',
+        allAccounts: 'All accounts',
+        searchConversations: 'Search contacts, groups or message previews',
         selectAccount: 'Add and link a Signal account first',
         notLinked: 'Scan the QR code with Signal on your phone',
         startLink: 'Generate link QR code',
@@ -197,6 +205,7 @@ function App(): ReactElement {
       const result = await window.nextStopAshore.listAccounts();
       setAccounts(result);
       if (
+        !showAllAccounts &&
         result.length > 0 &&
         (!selectedAccountId || !result.some(account => account.id === selectedAccountId))
       ) {
@@ -205,28 +214,49 @@ function App(): ReactElement {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, [selectedAccountId]);
+  }, [selectedAccountId, showAllAccounts]);
 
   const refreshConversations = useCallback(async () => {
-    if (!selectedAccount?.linked) {
-      setConversations([]);
-      setSelectedConversationId('');
-      setMessages([]);
-      return;
-    }
     try {
+      if (showAllAccounts) {
+        const linkedAccounts = accounts.filter(account => account.linked);
+        const groups = await Promise.all(linkedAccounts.map(async account => {
+          const result = await window.nextStopAshore.request(account.id, 'getConversations');
+          return (Array.isArray(result) ? result as Array<Conversation> : []).map(conversation => ({
+            ...conversation,
+            accountId: account.id,
+            accountName: account.name,
+          }));
+        }));
+        setConversations(groups.flat().sort((left, right) =>
+          (right.lastMessage?.timestamp ?? 0) - (left.lastMessage?.timestamp ?? 0)
+        ));
+        return;
+      }
+      if (!selectedAccount?.linked) {
+        setConversations([]);
+        setSelectedConversationId('');
+        setMessages([]);
+        return;
+      }
       const result = await window.nextStopAshore.request(
         selectedAccount.id,
         'getConversations'
       );
-      setConversations(Array.isArray(result) ? result as Array<Conversation> : []);
+      setConversations(
+        (Array.isArray(result) ? result as Array<Conversation> : []).map(conversation => ({
+          ...conversation,
+          accountId: selectedAccount.id,
+          accountName: selectedAccount.name,
+        }))
+      );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, [selectedAccount]);
+  }, [accounts, selectedAccount, showAllAccounts]);
 
   const refreshMessages = useCallback(async () => {
-    if (!selectedAccount?.linked || !selectedConversationId) {
+    if (showAllAccounts || !selectedAccount?.linked || !selectedConversationId) {
       setMessages([]);
       return;
     }
@@ -256,7 +286,7 @@ function App(): ReactElement {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
-  }, [selectedAccount, selectedConversationId]);
+  }, [selectedAccount, selectedConversationId, showAllAccounts]);
 
   useEffect(() => {
     void refreshAccounts();
@@ -425,6 +455,14 @@ function App(): ReactElement {
     }
   };
 
+  const filteredConversations = conversations.filter(conversation => {
+    const query = conversationSearch.trim().toLocaleLowerCase();
+    if (!query) return true;
+    return [conversation.title, conversation.accountName, conversation.e164, conversation.lastMessage?.text]
+      .filter(Boolean)
+      .some(value => String(value).toLocaleLowerCase().includes(query));
+  });
+
   const provisioningUrl = selectedAccount?.provisioningUrl;
   const qr = provisioningUrl ? qrImage(provisioningUrl) : '';
 
@@ -471,11 +509,25 @@ function App(): ReactElement {
             <button disabled={busy} onClick={() => void addAccount()}>+</button>
           </div>
           <div className="account-list">
+            <button
+              className={'account-item ' + (showAllAccounts ? 'selected' : '')}
+              onClick={() => {
+                setShowAllAccounts(true);
+                setSelectedAccountId('');
+                setSelectedConversationId('');
+                setMessages([]);
+              }}
+            >
+              <span className="account-avatar">∞</span>
+              <span className="account-copy"><strong>{words.allAccounts}</strong><small>{accounts.filter(account => account.linked).length} / {accounts.length}</small></span>
+              <span className="status-dot online" />
+            </button>
             {accounts.map(account => (
               <button
                 key={account.id}
                 className={'account-item ' + (selectedAccountId === account.id ? 'selected' : '')}
                 onClick={() => {
+                  setShowAllAccounts(false);
                   setSelectedAccountId(account.id);
                   setSelectedConversationId('');
                   setMessages([]);
@@ -508,7 +560,37 @@ function App(): ReactElement {
             <span>{words.conversations}</span>
             <span className="count">{conversations.length}</span>
           </div>
-          {!selectedAccount?.linked ? (
+          <div className="conversation-search-wrap">
+            <input
+              className="conversation-search"
+              value={conversationSearch}
+              onChange={event => setConversationSearch(event.target.value)}
+              placeholder={words.searchConversations}
+            />
+          </div>
+          {showAllAccounts ? (
+            <div className="conversation-list">
+              {filteredConversations.map(conversation => (
+                <button
+                  key={String(conversation.accountId) + ':' + conversation.id}
+                  className={'conversation-item ' + (selectedConversationId === conversation.id ? 'selected' : '')}
+                  onClick={() => {
+                    setSelectedAccountId(conversation.accountId ?? '');
+                    setShowAllAccounts(false);
+                    setSelectedConversationId(conversation.id);
+                  }}
+                >
+                  <span className="conversation-avatar">{conversation.title.slice(0, 1)}</span>
+                  <span className="conversation-copy">
+                    <strong>{conversation.title}</strong>
+                    <small>{conversation.accountName} · {conversation.lastMessage?.text || conversation.type}</small>
+                  </span>
+                  {conversation.unreadCount > 0 && <span className="unread">{conversation.unreadCount}</span>}
+                </button>
+              ))}
+              {filteredConversations.length === 0 && <div className="empty-hint">{words.empty}</div>}
+            </div>
+          ) : !selectedAccount?.linked ? (
             <div className="link-card">
               <div className="link-status">{selectedAccount?.connected ? words.connected : words.offline}</div>
               {qr ? <img className="qr-code" src={qr} alt="Signal device-link QR code" /> : <div className="qr-placeholder">QR</div>}
@@ -532,7 +614,7 @@ function App(): ReactElement {
             </div>
           ) : (
             <div className="conversation-list">
-              {conversations.map(conversation => (
+              {filteredConversations.map(conversation => (
                 <button
                   key={conversation.id}
                   className={'conversation-item ' + (selectedConversationId === conversation.id ? 'selected' : '')}
@@ -542,11 +624,12 @@ function App(): ReactElement {
                   <span className="conversation-copy">
                     <strong>{conversation.title}</strong>
                     <small>{conversation.lastMessage?.text || conversation.type}</small>
+                    {conversation.accountName && <small>{conversation.accountName}</small>}
                   </span>
                   {conversation.unreadCount > 0 && <span className="unread">{conversation.unreadCount}</span>}
                 </button>
               ))}
-              {conversations.length === 0 && <div className="empty-hint">{words.empty}</div>}
+              {filteredConversations.length === 0 && <div className="empty-hint">{words.empty}</div>}
               {selectedAccount.backupStep && (
                 <div className="backup-progress">
                   {words.history}: {selectedAccount.backupStep}
