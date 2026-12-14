@@ -32,6 +32,8 @@ const api = {
     ipcRenderer.invoke('next-stop-ashore:translations:save', record),
   translationStatus: () =>
     ipcRenderer.invoke('next-stop-ashore:translation:status'),
+  selectStorageDirectory: () =>
+    ipcRenderer.invoke('next-stop-ashore:storage:select'),
   onEvent: (callback: (event: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: unknown) =>
       callback(payload);

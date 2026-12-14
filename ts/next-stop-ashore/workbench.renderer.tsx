@@ -35,6 +35,7 @@ type TranslationStatus = {
   modelDownloaded: boolean;
   engineRunning: boolean;
   expectedModelBytes: number;
+  storageRoot: string;
 };
 
 type Message = {
@@ -67,6 +68,7 @@ type WorkbenchApi = {
   }>>;
   saveTranslation: (record: Record<string, unknown>) => Promise<unknown>;
   translationStatus: () => Promise<TranslationStatus>;
+  selectStorageDirectory: () => Promise<{ cancelled?: boolean; changed?: boolean; restartScheduled?: boolean; storageRoot?: string }>;
   onEvent: (callback: (event: unknown) => void) => () => void;
 };
 
@@ -158,6 +160,7 @@ function App(): ReactElement {
         modelRunning: '本地推理运行中',
         modelReady: '本地模型已就绪',
         modelMissing: '本地运行时尚未准备',
+        storage: '存储位置',
         remove: '移除账号',
         restart: '重启连接',
         error: '操作未完成',
@@ -193,6 +196,7 @@ function App(): ReactElement {
         modelRunning: 'Local inference is running',
         modelReady: 'Local model is ready',
         modelMissing: 'Local runtime is not staged yet',
+        storage: 'Storage',
         remove: 'Remove account',
         restart: 'Restart connection',
         error: 'Action incomplete',
@@ -488,6 +492,17 @@ function App(): ReactElement {
                   ? words.model
                   : words.modelMissing}
           </span>
+          <button
+            className="language-button"
+            title={translationStatus?.storageRoot || ''}
+            onClick={() => {
+              void window.nextStopAshore.selectStorageDirectory().catch(cause =>
+                setError(cause instanceof Error ? cause.message : String(cause))
+              );
+            }}
+          >
+            {words.storage}
+          </button>
           <button className="language-button" onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}>
             {language === 'zh' ? 'English' : '中文'}
           </button>

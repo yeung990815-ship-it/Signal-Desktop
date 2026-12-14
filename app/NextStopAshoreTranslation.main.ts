@@ -789,6 +789,7 @@ export async function getNextStopAshoreTranslationStatus(): Promise<{
   modelDownloaded: boolean;
   engineRunning: boolean;
   expectedModelBytes: number;
+  storageRoot: string;
 }> {
   const root = runtimeRoot();
   const serverExe = join(root, 'bin', 'llama-server.exe');
@@ -806,5 +807,6 @@ export async function getNextStopAshoreTranslationStatus(): Promise<{
     modelDownloaded: modelSize === MODEL_BYTES,
     engineRunning: await isHealthy(),
     expectedModelBytes: MODEL_BYTES,
+    storageRoot: app.getPath('appData'),
   };
 }

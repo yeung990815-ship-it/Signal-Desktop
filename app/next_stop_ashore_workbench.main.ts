@@ -4,9 +4,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile, rename } from 'node:fs/promises';
-import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, Notification, safeStorage } from 'electron';
+import { cp, mkdir, readFile, readdir, rm, stat, writeFile, rename } from 'node:fs/promises';
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { getNextStopAshoreStoragePointerPath } from '../ts/util/nextStopAshoreStorage.std.ts';
+import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
 
 import { AgentIpcClient } from '../next-stop-ashore/shared/agent-ipc.cjs';
@@ -631,6 +632,132 @@ export function installNextStopAshoreWorkbench(
       String(value.translatedText ?? '')
     );
     return { saved: true };
+  });
+
+
+  ipcMain.handle('next-stop-ashore:storage:select', async event => {
+    assertTrustedSender(event);
+    const window = getWorkbenchWindow?.();
+    const selection = await dialog.showOpenDialog(window, {
+      title: '选择下一站：上岸的数据存储位置',
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (selection.canceled || selection.filePaths.length === 0) {
+      return { cancelled: true };
+    }
+
+    const targetRoot = resolve(selection.filePaths[0]!);
+    const currentRoot = resolve(app.getPath('appData'));
+    const defaultRoot = resolve(
+      process.env.NEXT_STOP_ASHORE_DEFAULT_APPDATA || app.getPath('appData')
+    );
+    if (targetRoot === currentRoot) {
+      return { changed: false, storageRoot: currentRoot };
+    }
+    if (parse(targetRoot).root === targetRoot) {
+      throw new Error('请选择磁盘内的文件夹，不要直接选择磁盘根目录。');
+    }
+
+    const isSameOrChildPath = (parent: string, child: string): boolean => {
+      const pathFromParent = relative(resolve(parent), resolve(child));
+      return (
+        pathFromParent === '' ||
+        (pathFromParent !== '..' &&
+          !pathFromParent.startsWith('..' + sep) &&
+          !isAbsolute(pathFromParent))
+      );
+    };
+    if (
+      isSameOrChildPath(currentRoot, targetRoot) ||
+      isSameOrChildPath(targetRoot, currentRoot)
+    ) {
+      throw new Error('新存储位置不能位于当前数据目录内部，也不能包含当前数据目录。');
+    }
+
+    await mkdir(targetRoot, { recursive: true });
+    if ((await readdir(targetRoot)).length > 0) {
+      throw new Error('请选择一个空文件夹，避免覆盖该位置已有的数据。');
+    }
+
+    const folders = [
+      'Next Stop Ashore Workbench',
+      'Next Stop Ashore Signal Agents',
+      join('Next Stop Ashore', 'local-ai'),
+      join('Next Stop Ashore', 'whisper'),
+    ];
+    const stoppedAccountIds = Array.from(runtimes.keys());
+    for (const accountId of stoppedAccountIds) {
+      await stopAgent(accountId);
+    }
+
+    const countDirectory = async (
+      root: string
+    ): Promise<{ files: number; bytes: number }> => {
+      let files = 0;
+      let bytes = 0;
+      const visit = async (directory: string): Promise<void> => {
+        for (const entry of await readdir(directory, { withFileTypes: true })) {
+          const path = join(directory, entry.name);
+          if (entry.isDirectory()) {
+            await visit(path);
+          } else if (entry.isFile()) {
+            const info = await stat(path);
+            files += 1;
+            bytes += info.size;
+          }
+        }
+      };
+      await visit(root);
+      return { files, bytes };
+    };
+
+    try {
+      for (const folder of folders) {
+        const source = join(currentRoot, folder);
+        const sourceInfo = await stat(source).catch(() => undefined);
+        if (!sourceInfo?.isDirectory()) continue;
+
+        const destination = join(targetRoot, folder);
+        await mkdir(dirname(destination), { recursive: true });
+        await cp(source, destination, {
+          recursive: true,
+          force: false,
+          errorOnExist: true,
+        });
+        const [sourceStats, destinationStats] = await Promise.all([
+          countDirectory(source),
+          countDirectory(destination),
+        ]);
+        if (
+          sourceStats.files !== destinationStats.files ||
+          sourceStats.bytes !== destinationStats.bytes
+        ) {
+          throw new Error('存储迁移校验失败：' + folder);
+        }
+      }
+
+      const pointerPath = getNextStopAshoreStoragePointerPath(defaultRoot);
+      await mkdir(dirname(pointerPath), { recursive: true });
+      const temporaryPointer = pointerPath + '.' + randomUUID() + '.tmp';
+      await writeFile(
+        temporaryPointer,
+        JSON.stringify({ schema: 1, root: targetRoot }, null, 2) + '\n',
+        { encoding: 'utf8', flag: 'wx' }
+      );
+      await rename(temporaryPointer, pointerPath);
+
+      setTimeout(() => {
+        app.relaunch();
+        app.exit(0);
+      }, 350);
+      return { changed: true, restartScheduled: true, storageRoot: targetRoot };
+    } catch (error) {
+      for (const folder of folders) {
+        await rm(join(targetRoot, folder), { recursive: true, force: true }).catch(() => undefined);
+      }
+      await startSavedNextStopAshoreAgents().catch(() => undefined);
+      throw error;
+    }
   });
 
   ipcMain.handle('next-stop-ashore:translation:status', event => {

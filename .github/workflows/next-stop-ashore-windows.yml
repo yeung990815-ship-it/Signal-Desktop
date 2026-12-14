@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - next-stop-ashore/agent-workbench
+      - next-stop-ashore/complete-product
     paths:
       - '.github/workflows/next-stop-ashore-windows.yml'
       - 'app/**'
@@ -93,6 +94,7 @@ jobs:
           $files = @(
             'app/main.main.ts',
             'app/user_config.main.ts',
+            'app/next_stop_ashore_storage.main.ts',
             'app/next_stop_ashore_agent.main.ts',
             'app/next_stop_ashore_workbench.main.ts',
             'app/NextStopAshoreTranslation.main.ts',
@@ -101,6 +103,9 @@ jobs:
             'ts/next-stop-ashore/workbench.renderer.tsx',
             'ts/util/nextStopAshoreProfile.std.ts',
             'ts/util/nextStopAshoreModelDownload.std.ts',
+            'ts/util/nextStopAshoreStorage.std.ts',
+            'ts/test-node/util/nextStopAshoreStorage_test.std.ts',
+            'app/next_stop_ashore_storage.main.ts',
             'ts/test-node/util/nextStopAshoreModelDownload_test.std.ts',
             'ts/test-node/util/nextStopAshoreProfile_test.std.ts',
             'next-stop-ashore/shared/agent-ipc.cjs',
