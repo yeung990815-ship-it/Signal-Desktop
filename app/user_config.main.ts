@@ -12,10 +12,12 @@ import OS from '../ts/util/os/osMain.node.ts';
 import {
   getNextStopAshoreProfile,
   getNextStopAshoreProfileUserDataPath,
+  getNextStopAshoreWorkbenchUserDataPath,
 } from '../ts/util/nextStopAshoreProfile.std.ts';
 
 let userData: string | undefined;
 const nextStopAshoreProfile = getNextStopAshoreProfile(process.argv);
+const isNextStopAshoreWorkbench = process.argv.includes('--next-stop-ashore-workbench');
 // Use separate data directory for benchmarks & development
 if (process.env.SIGNAL_TEST_INFRA_TEST) {
   // Signal-Test-Infra-Private uses this
@@ -26,6 +28,8 @@ if (process.env.SIGNAL_TEST_INFRA_TEST) {
     app.getPath('appData'),
     nextStopAshoreProfile
   );
+} else if (isNextStopAshoreWorkbench) {
+  userData = getNextStopAshoreWorkbenchUserDataPath(app.getPath('appData'));
 } else if (config.has('storagePath')) {
   userData = String(config.get('storagePath'));
 } else if (config.has('storageProfile')) {

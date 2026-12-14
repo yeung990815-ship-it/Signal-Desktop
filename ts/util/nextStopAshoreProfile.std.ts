@@ -44,3 +44,7 @@ export function getNextStopAshoreProfileUserDataPath(
   }
   return join(appDataPath, 'Next Stop Ashore Signal Agents', profile);
 }
+
+export function getNextStopAshoreWorkbenchUserDataPath(appDataPath: string): string {
+  return join(appDataPath, 'Next Stop Ashore Workbench');
+}

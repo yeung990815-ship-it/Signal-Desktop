@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import QR from 'qrcode-generator';
 
@@ -70,7 +71,7 @@ function qrImage(value: string): string {
   );
 }
 
-function App(): JSX.Element {
+function App(): ReactElement {
   const [accounts, setAccounts] = useState<Array<PublicAccount>>([]);
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [conversations, setConversations] = useState<Array<Conversation>>([]);
@@ -97,6 +98,7 @@ function App(): JSX.Element {
         conversations: '会话',
         selectAccount: '先添加并关联一个 Signal 账号',
         notLinked: '请使用手机 Signal 扫描二维码完成设备关联',
+        startLink: '生成关联二维码',
         scan: '打开手机 Signal，进入 设置 → 已关联设备 → 关联新设备',
         connected: '后台已连接',
         offline: '后台未连接',
@@ -126,6 +128,7 @@ function App(): JSX.Element {
         conversations: 'Conversations',
         selectAccount: 'Add and link a Signal account first',
         notLinked: 'Scan the QR code with Signal on your phone',
+        startLink: 'Generate link QR code',
         scan: 'Signal mobile: Settings → Linked Devices → Link New Device',
         connected: 'Agent connected',
         offline: 'Agent offline',

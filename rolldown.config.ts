@@ -51,6 +51,7 @@ const sandboxPreload = {
   'preload/permissions': 'ts/windows/permissions/preload.sandbox.ts',
   'preload/screenShare': 'ts/windows/screenShare/preload.sandbox.ts',
   'preload/sticker-creator': 'ts/windows/sticker-creator/preload.sandbox.ts',
+  'preload/next-stop-ashore': 'ts/next-stop-ashore/workbench.preload.ts',
 };
 
 const sandboxDOM = {
@@ -61,6 +62,7 @@ const sandboxDOM = {
   'dom/pdf': 'ts/windows/pdf/app.dom.tsx',
   'dom/permissions': 'ts/windows/permissions/app.dom.tsx',
   'dom/screenShare': 'ts/windows/screenShare/app.dom.tsx',
+  'dom/next-stop-ashore': 'ts/next-stop-ashore/workbench.renderer.tsx',
 };
 
 const defaults = {
