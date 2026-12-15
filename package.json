@@ -670,6 +670,10 @@
       {
         "from": "build/runtime/local-ai",
         "to": "local-ai"
+      },
+      {
+        "from": "build/runtime/whisper",
+        "to": "whisper"
       }
     ]
   },

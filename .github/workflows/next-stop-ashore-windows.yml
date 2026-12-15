@@ -8,6 +8,7 @@ on:
     branches:
       - next-stop-ashore/agent-workbench
       - next-stop-ashore/complete-product
+      - next-stop-ashore/voice-transcription
     paths:
       - '.github/workflows/next-stop-ashore-windows.yml'
       - 'app/**'
@@ -34,7 +35,7 @@ concurrency:
 
 jobs:
   translategemma-smoke:
-    name: Real TranslateGemma 4B CPU inference
+    name: Local AI CPU inference: TranslateGemma 4B and Whisper
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -55,6 +56,19 @@ jobs:
         env:
           NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
+      - name: Cache verified Whisper runtime and multilingual model
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/next-stop-ashore-whisper
+          key: next-stop-ashore-whisper-b5127-1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b-f795b2292c7f4dc4caf73ff2cdbd5d7e2d1d3240099fb54a34fa2f7c0b126674
+
+      - name: Prepare and run real Whisper CPU transcription test
+        run: |
+          node scripts/prepare-next-stop-ashore-whisper-runtime.mjs
+          node scripts/test-next-stop-ashore-whisper-windows.mjs
+        env:
+          NEXT_STOP_ASHORE_WHISPER_CACHE: ${{ runner.temp }}/next-stop-ashore-whisper
+
   windows-build:
     needs: translategemma-smoke
     name: Windows x64 workbench build and acceptance
@@ -72,6 +86,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/next-stop-ashore-translategemma
           key: next-stop-ashore-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
+
+      - name: Restore verified Whisper runtime and multilingual model
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: ${{ runner.temp }}/next-stop-ashore-whisper
+          key: next-stop-ashore-whisper-b5127-1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b-f795b2292c7f4dc4caf73ff2cdbd5d7e2d1d3240099fb54a34fa2f7c0b126674
 
       - name: Set up desktop build environment
         uses: ./.github/actions/setup
@@ -98,6 +118,10 @@ jobs:
             'app/next_stop_ashore_agent.main.ts',
             'app/next_stop_ashore_workbench.main.ts',
             'app/NextStopAshoreTranslation.main.ts',
+            'app/NextStopAshoreWhisper.main.ts',
+            'scripts/prepare-next-stop-ashore-whisper-runtime.mjs',
+            'scripts/test-next-stop-ashore-whisper-windows.mjs',
+            'scripts/test-next-stop-ashore-whisper-packaging.mjs',
             'ts/nextStopAshoreAgentBridge.preload.ts',
             'ts/next-stop-ashore/workbench.preload.ts',
             'ts/next-stop-ashore/workbench.renderer.tsx',
@@ -145,6 +169,14 @@ jobs:
         env:
           NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
+      - name: Stage the verified Whisper runtime and multilingual model
+        run: node scripts/prepare-next-stop-ashore-whisper-runtime.mjs
+        env:
+          NEXT_STOP_ASHORE_WHISPER_CACHE: ${{ runner.temp }}/next-stop-ashore-whisper
+
+      - name: Run real Whisper CPU transcription test
+        run: node scripts/test-next-stop-ashore-whisper-windows.mjs
+
       - name: Verify staged runtime manifest and model delivery policy
         run: node scripts/test-next-stop-ashore-local-ai-packaging.mjs
 
@@ -166,6 +198,9 @@ jobs:
 
       - name: Verify packaged local translation runtime
         run: node scripts/test-next-stop-ashore-local-ai-packaging.mjs --packaged
+
+      - name: Verify packaged Whisper runtime and model
+        run: node scripts/test-next-stop-ashore-whisper-packaging.mjs --packaged
 
       - name: Verify Windows installer and write SHA-256 manifest
         shell: pwsh
