@@ -649,7 +649,7 @@ function detectSource(text: string): 'zh' | 'en' {
     : 'en';
 }
 
-function buildPrompt(text: string, source: 'zh' | 'en'): string {
+function buildPrompt(text: string, source: 'zh' | 'en' | 'other'): string {
   if (source === 'zh') {
     return [
       'Translate the following Simplified Chinese message into clear, natural English for a fluent Chinese speaker who has lived in the United States for years.',
@@ -659,6 +659,19 @@ function buildPrompt(text: string, source: 'zh' | 'en'): string {
       'Output only one complete English translation. Do not include the original, back-translation, alternatives, notes, or analysis.',
       '',
       'Text to translate:',
+      text,
+    ].join('\n');
+  }
+
+  if (source === 'other') {
+    return [
+      'Translate the following spoken message from its detected source language into clear, natural Simplified Chinese.',
+      'The source may be English or another language. Preserve the speaker’s meaning, tone, politeness, uncertainty, and degree.',
+      'Preserve people names, brand names, product names, order IDs, tracking numbers, SKU codes, dates, amounts, and URLs exactly when possible.',
+      'Do not summarize, embellish, add information, omit details, or include explanations.',
+      'Output only the complete Simplified Chinese translation.',
+      '',
+      'Speech transcript:',
       text,
     ].join('\n');
   }
@@ -673,10 +686,9 @@ function buildPrompt(text: string, source: 'zh' | 'en'): string {
     text,
   ].join('\n');
 }
-
 async function translateChunk(
   text: string,
-  source: 'zh' | 'en',
+  source: 'zh' | 'en' | 'other',
   sender: WebContents | undefined,
   requestId: string
 ): Promise<string> {
@@ -713,7 +725,7 @@ async function translateChunk(
   if (source === 'zh' && /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(translation)) {
     throw new Error('English translation still contains Chinese characters; refusing to show an invalid result.');
   }
-  if (source === 'en' && !/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(translation)) {
+  if (source !== 'zh' && !/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(translation)) {
     throw new Error('Chinese translation contains no Chinese characters; refusing to show an invalid result.');
   }
 
@@ -750,6 +762,36 @@ async function translateText(
     }
   }
   return result;
+}
+
+function containsChinese(text: string): boolean {
+  return /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(text);
+}
+
+export function translateTextToChinese(
+  textValue: unknown,
+  sender: WebContents | undefined,
+  requestId: string,
+  accountId: string
+): Promise<string> {
+  const text = String(textValue || '').trim();
+  if (!text || containsChinese(text)) return Promise.resolve(text);
+  if (text.length > 5_000) {
+    return Promise.reject(new Error('This voice transcript is too long for one local translation request.'));
+  }
+  const key = accountId + ':other-to-zh:' + text;
+  const cached = translationCache.get(key);
+  if (cached) return Promise.resolve(cached);
+
+  return translationQueue.enqueue(async () => {
+    const result = await translateChunk(text, 'other', sender, requestId);
+    translationCache.set(key, result);
+    if (translationCache.size > 2_000) {
+      const oldestKey = translationCache.keys().next().value;
+      if (oldestKey) translationCache.delete(oldestKey);
+    }
+    return result;
+  }, 'incoming');
 }
 
 ipcMain.handle(
