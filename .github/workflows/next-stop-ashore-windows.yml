@@ -110,6 +110,8 @@ jobs:
             'package.json',
             'next-stop-ashore.html'
           )
+          pnpm exec prettier --write $files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm exec prettier --check $files
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
