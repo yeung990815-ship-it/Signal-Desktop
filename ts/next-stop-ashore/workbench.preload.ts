@@ -34,6 +34,21 @@ const api = {
     ipcRenderer.invoke('next-stop-ashore:translation:status'),
   selectStorageDirectory: () =>
     ipcRenderer.invoke('next-stop-ashore:storage:select'),
+  transcribeVoice: (
+    accountId: string,
+    conversationId: string,
+    messageId: string,
+    attachmentIndex: number,
+    sentAt: number | null
+  ) =>
+    ipcRenderer.invoke(
+      'next-stop-ashore:voice:transcribe',
+      accountId,
+      conversationId,
+      messageId,
+      attachmentIndex,
+      sentAt
+    ),
   onEvent: (callback: (event: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: unknown) =>
       callback(payload);

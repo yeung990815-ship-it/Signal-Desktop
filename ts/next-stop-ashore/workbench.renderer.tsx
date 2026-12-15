@@ -45,6 +45,20 @@ type Message = {
   type: string;
   sentAt: number | null;
   receivedAt: number | null;
+  attachments?: Array<{
+    index: number;
+    contentType: string | null;
+    fileName: string | null;
+    size: number | null;
+    duration: number | null;
+    isVoiceMessage: boolean;
+  }>;
+};
+
+type VoiceTranscriptionResult = {
+  transcript: string;
+  translation: string;
+  language: string | null;
 };
 
 type WorkbenchApi = {
@@ -69,6 +83,13 @@ type WorkbenchApi = {
   saveTranslation: (record: Record<string, unknown>) => Promise<unknown>;
   translationStatus: () => Promise<TranslationStatus>;
   selectStorageDirectory: () => Promise<{ cancelled?: boolean; changed?: boolean; restartScheduled?: boolean; storageRoot?: string }>;
+  transcribeVoice: (
+    accountId: string,
+    conversationId: string,
+    messageId: string,
+    attachmentIndex: number,
+    sentAt: number | null
+  ) => Promise<VoiceTranscriptionResult>;
   onEvent: (callback: (event: unknown) => void) => () => void;
 };
 
@@ -100,6 +121,7 @@ function App(): ReactElement {
   const [selectedConversationId, setSelectedConversationId] = useState('');
   const [messages, setMessages] = useState<Array<Message>>([]);
   const [translations, setTranslations] = useState<Record<string, { originalText: string; translatedText: string }>>({});
+  const [voiceStates, setVoiceStates] = useState<Record<string, { status: 'running' | 'error'; error?: string }>>({});
   const [draft, setDraft] = useState('');
   const [accountName, setAccountName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -166,6 +188,9 @@ function App(): ReactElement {
         error: '操作未完成',
         original: '原文',
         translated: '译文',
+        transcribeVoice: '转写并翻译成中文',
+        transcribingVoice: '正在转写并翻译…',
+        voiceTranscript: '语音转写',
       }
     : {
         subtitle: 'Cross-language workspace for overseas commerce',
@@ -202,6 +227,9 @@ function App(): ReactElement {
         error: 'Action incomplete',
         original: 'Original',
         translated: 'Translation',
+        transcribeVoice: 'Transcribe and translate to Chinese',
+        transcribingVoice: 'Transcribing and translating…',
+        voiceTranscript: 'Voice transcript',
       };
 
   const refreshAccounts = useCallback(async () => {
@@ -380,6 +408,47 @@ function App(): ReactElement {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
+    }
+  };
+
+
+  const transcribeVoice = async (message: Message, attachmentIndex: number) => {
+    if (!selectedAccount || !selectedConversationId) return;
+    const accountId = selectedAccount.id;
+    const conversationId = selectedConversationId;
+    setVoiceStates(previous => ({
+      ...previous,
+      [message.id]: { status: 'running' },
+    }));
+    setError('');
+    try {
+      const result = await window.nextStopAshore.transcribeVoice(
+        accountId,
+        conversationId,
+        message.id,
+        attachmentIndex,
+        message.sentAt
+      );
+      setTranslations(previous => ({
+        ...previous,
+        [message.id]: {
+          originalText: result.transcript,
+          translatedText: result.translation,
+        },
+      }));
+      setVoiceStates(previous => {
+        const next = { ...previous };
+        delete next[message.id];
+        return next;
+      });
+    } catch (cause) {
+      setVoiceStates(previous => ({
+        ...previous,
+        [message.id]: {
+          status: 'error',
+          error: cause instanceof Error ? cause.message : String(cause),
+        },
+      }));
     }
   };
 
@@ -676,9 +745,13 @@ function App(): ReactElement {
               return (
                 <article key={message.id} className={'message-row ' + (outgoing ? 'outgoing' : 'incoming')}>
                   <div className="message-bubble">
-                    {message.body && (
+                    {(message.body || translations[message.id]?.originalText) && (
                       <div className="message-original">
-                        <small>{words.original}</small>
+                        <small>
+                          {message.attachments?.some(attachment =>
+                            attachment.isVoiceMessage || attachment.contentType?.startsWith('audio/')
+                          ) ? words.voiceTranscript : words.original}
+                        </small>
                         {translations[message.id]?.originalText || message.body}
                       </div>
                     )}
@@ -688,6 +761,30 @@ function App(): ReactElement {
                         {translations[message.id]!.translatedText}
                       </div>
                     )}
+                    {message.attachments?.map(attachment => {
+                      const isAudio =
+                        attachment.isVoiceMessage ||
+                        Boolean(attachment.contentType?.startsWith('audio/'));
+                      if (!isAudio) return null;
+                      const voiceState = voiceStates[message.id];
+                      return (
+                        <div className="voice-attachment" key={attachment.index}>
+                          <span>{attachment.fileName || 'Audio message'}</span>
+                          <button
+                            className="language-button"
+                            disabled={voiceState?.status === 'running' || !selectedAccount?.linked}
+                            onClick={() => void transcribeVoice(message, attachment.index)}
+                          >
+                            {voiceState?.status === 'running'
+                              ? words.transcribingVoice
+                              : words.transcribeVoice}
+                          </button>
+                          {voiceState?.status === 'error' && (
+                            <small className="voice-error">{voiceState.error}</small>
+                          )}
+                        </div>
+                      );
+                    })}
                     <time>{message.sentAt ? new Date(message.sentAt).toLocaleTimeString() : ''}</time>
                   </div>
                 </article>

@@ -11,7 +11,11 @@ import { app, BrowserWindow, dialog, ipcMain, Notification, safeStorage } from '
 import type { IpcMainInvokeEvent } from 'electron';
 
 import { AgentIpcClient } from '../next-stop-ashore/shared/agent-ipc.cjs';
-import { getNextStopAshoreTranslationStatus } from './NextStopAshoreTranslation.main.ts';
+import {
+  getNextStopAshoreTranslationStatus,
+  translateTextToChinese,
+} from './NextStopAshoreTranslation.main.ts';
+import { transcribeVoiceAudio } from './NextStopAshoreWhisper.main.ts';
 
 type StoredAccount = Readonly<{
   id: string;
@@ -635,13 +639,105 @@ export function installNextStopAshoreWorkbench(
   });
 
 
+
+  ipcMain.handle(
+    'next-stop-ashore:voice:transcribe',
+    async (
+      event,
+      rawAccountId: unknown,
+      rawConversationId: unknown,
+      rawMessageId: unknown,
+      rawAttachmentIndex: unknown,
+      rawSentAt: unknown
+    ) => {
+      assertTrustedSender(event);
+      const accountId = String(rawAccountId ?? '');
+      const conversationId = String(rawConversationId ?? '');
+      const messageId = String(rawMessageId ?? '');
+      const attachmentIndex = Number(rawAttachmentIndex);
+      const sentAt = typeof rawSentAt === 'number' ? rawSentAt : null;
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/.test(accountId)) {
+        throw new Error('A valid account is required for voice transcription.');
+      }
+      if (
+        !conversationId ||
+        conversationId.length > 256 ||
+        !messageId ||
+        messageId.length > 256 ||
+        !Number.isInteger(attachmentIndex) ||
+        attachmentIndex < 0 ||
+        attachmentIndex > 20
+      ) {
+        throw new Error('The selected voice message is invalid.');
+      }
+
+      await startAgent(accountId);
+      const runtime = runtimes.get(accountId);
+      if (!runtime?.client?.connected) {
+        throw new Error('The selected Signal account is not connected.');
+      }
+
+      const attachmentResult = (await runtime.client.request(
+        'getVoiceAttachment',
+        { conversationId, messageId, attachmentIndex },
+        120_000
+      )) as { path?: unknown };
+      if (typeof attachmentResult?.path !== 'string') {
+        throw new Error('The Signal agent did not return a local voice file.');
+      }
+
+      const audioPath = resolve(attachmentResult.path);
+      const voiceTempRoot = resolve(
+        join(app.getPath('temp'), 'Next Stop Ashore', 'voice', accountId)
+      );
+      const relativeAudioPath = relative(voiceTempRoot, audioPath);
+      if (
+        !relativeAudioPath ||
+        relativeAudioPath === '..' ||
+        relativeAudioPath.startsWith('..' + sep) ||
+        isAbsolute(relativeAudioPath)
+      ) {
+        throw new Error('The voice attachment path failed its local safety check.');
+      }
+
+      try {
+        const transcription = await transcribeVoiceAudio(audioPath);
+        const translatedText = await translateTextToChinese(
+          transcription.text,
+          event.sender,
+          randomUUID(),
+          accountId
+        );
+        await storeTranslation(
+          accountId,
+          conversationId,
+          messageId,
+          sentAt,
+          'incoming',
+          transcription.text,
+          translatedText
+        );
+        return {
+          transcript: transcription.text,
+          translation: translatedText,
+          language: transcription.language,
+        };
+      } finally {
+        await rm(audioPath, { force: true });
+      }
+    }
+  );
+
   ipcMain.handle('next-stop-ashore:storage:select', async event => {
     assertTrustedSender(event);
     const window = getWorkbenchWindow?.();
-    const selection = await dialog.showOpenDialog(window, {
+    const dialogOptions = {
       title: '选择下一站：上岸的数据存储位置',
-      properties: ['openDirectory', 'createDirectory'],
-    });
+      properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'>,
+    };
+    const selection = window
+      ? await dialog.showOpenDialog(window, dialogOptions)
+      : await dialog.showOpenDialog(dialogOptions);
     if (selection.canceled || selection.filePaths.length === 0) {
       return { cancelled: true };
     }
