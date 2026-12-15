@@ -68,7 +68,13 @@ try {
     await mkdir(ARTIFACTS_DIR, { recursive: true });
 
     const logsDir = join(storagePath, 'logs');
-    await rename(logsDir, join(ARTIFACTS_DIR, 'logs'));
+    try {
+      await rename(logsDir, join(ARTIFACTS_DIR, 'logs'));
+    } catch (logError) {
+      // Preserve the original Electron startup/timeout error. A logs directory
+      // is not guaranteed to exist when Electron exits before logging starts.
+      console.error('Unable to collect preload-cache logs:', logError);
+    }
   }
 
   throw error;
