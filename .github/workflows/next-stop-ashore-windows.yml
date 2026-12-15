@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   translategemma-smoke:
-    name: Local AI CPU inference: TranslateGemma 4B and Whisper
+    name: "Local AI CPU inference: TranslateGemma 4B and Whisper"
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
