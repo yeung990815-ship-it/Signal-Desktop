@@ -2616,6 +2616,14 @@ app.on('ready', async () => {
     'sql/db.sqlite-wal',
     'sql/db.sqlite-shm',
   ]);
+
+  // The preload-cache generator launches Electron without a user to close the
+  // workbench window. Quit after the renderer, SQL initialization, and file
+  // permissions are ready so V8 can persist the generated preload cache.
+  if (process.env.GENERATE_PRELOAD_CACHE) {
+    windowState.markReadyForShutdown();
+    app.quit();
+  }
 });
 
 function setupMenu(options?: Partial<CreateTemplateOptionsType>) {
