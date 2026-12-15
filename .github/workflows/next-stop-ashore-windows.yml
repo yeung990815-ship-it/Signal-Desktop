@@ -1,7 +1,7 @@
 # Copyright 2026 Next Stop Ashore contributors
 # SPDX-License-Identifier: AGPL-3.0-only
 
-name: Next Stop Ashore Windows x64
+name: Next Stop Ashore Source Validation
 
 on:
   push:
@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: next-stop-ashore-windows-${{ github.ref }}
+  group: next-stop-ashore-source-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -54,9 +54,9 @@ jobs:
         env:
           NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
-  windows-build:
+  source-validation:
     needs: translategemma-smoke
-    name: Windows x64 workbench build and acceptance
+    name: Source checks and complete source archive
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -72,16 +72,13 @@ jobs:
           path: ${{ runner.temp }}/next-stop-ashore-translategemma
           key: next-stop-ashore-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
 
-      - name: Set up desktop build environment
+      - name: Set up source validation environment
         uses: ./.github/actions/setup
         with:
-          cache-electron-builder: true
+          cache-electron-builder: false
           install-electron: true
 
-      - name: Prepare production build metadata
-        run: pnpm run prepare-beta-build
-
-      - name: Generate production assets
+      - name: Generate source assets
         run: pnpm run generate
 
       - name: Type-check the complete application
@@ -109,13 +106,10 @@ jobs:
             'scripts/test-next-stop-ashore-profile-isolation.mjs',
             'scripts/test-next-stop-ashore-translategemma-windows.mjs',
             'scripts/prepare-next-stop-ashore-runtime.mjs',
-            'scripts/test-next-stop-ashore-local-ai-packaging.mjs',
             'rolldown.config.ts',
             'package.json',
             'next-stop-ashore.html'
           )
-          pnpm exec prettier --write $files
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm exec prettier --check $files
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -135,68 +129,27 @@ jobs:
       - name: Test simultaneous account process isolation
         run: pnpm run test:next-stop-ashore-profiles
 
-      - name: Stage the verified local AI runtime
+      - name: Prepare and verify source runtime metadata
         run: node scripts/prepare-next-stop-ashore-runtime.mjs
         env:
           NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
-      - name: Verify staged runtime manifest and model delivery policy
-        run: node scripts/test-next-stop-ashore-local-ai-packaging.mjs
-
-      - name: Run real translation against the staged runtime
+      - name: Verify real translation against the prepared source runtime
         run: node scripts/test-next-stop-ashore-translategemma-windows.mjs
         env:
           NEXT_STOP_ASHORE_RUNTIME_ROOT: ${{ github.workspace }}/build/runtime/local-ai
           NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
-      - name: Generate preload cache
-        run: pnpm run build:preload-cache
-        env:
-          ARTIFACTS_DIR: artifacts/win
-
-      - name: Build unsigned Windows x64 NSIS installer
-        run: pnpm run build:release --win nsis --x64 --publish=never
-        env:
-          DISABLE_INSPECT_FUSE: on
-
-      - name: Verify packaged local translation runtime
-        run: node scripts/test-next-stop-ashore-local-ai-packaging.mjs --packaged
-
-      - name: Verify Windows installer and write SHA-256 manifest
-        shell: pwsh
-        run: |
-          $portable = @(Get-ChildItem -Path release -Filter *.exe -File)
-          if ($portable.Count -eq 0) {
-            throw 'No Windows x64 NSIS installer was produced.'
-          }
-          $unpacked = Join-Path 'release/win-unpacked' 'NextStopAshore.exe'
-          if (-not (Test-Path -LiteralPath $unpacked -PathType Leaf)) {
-            throw 'The unpacked NextStopAshore application executable is missing.'
-          }
-          $manifest = @()
-          foreach ($file in $portable) {
-            if ($file.Length -le 0) {
-              throw ('Windows installer is empty: ' + $file.FullName)
-            }
-            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
-            $manifest += "$hash  $($file.Name)"
-            Write-Host ('Installer: ' + $file.FullName)
-            Write-Host ('SHA256: ' + $hash)
-            Write-Host ('Bytes: ' + $file.Length)
-          }
-          $manifest | Set-Content -LiteralPath 'release/Next-Stop-Ashore-SHA256.txt' -Encoding ascii
-
-      - name: Archive the complete source revision
+      - name: Archive complete source revision only
         shell: bash
-        run: git archive --format=zip --output=release/Next-Stop-Ashore-source.zip HEAD
+        run: |
+          mkdir -p release
+          git archive --format=zip --output=release/Next-Stop-Ashore-source.zip HEAD
 
-      - name: Upload Windows installer, source and checksums
+      - name: Upload complete source archive
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: next-stop-ashore-windows-x64-${{ github.sha }}
-          path: |
-            release/*.exe
-            release/Next-Stop-Ashore-source.zip
-            release/Next-Stop-Ashore-SHA256.txt
+          name: next-stop-ashore-source-${{ github.sha }}
+          path: release/Next-Stop-Ashore-source.zip
           if-no-files-found: error
           retention-days: 14
