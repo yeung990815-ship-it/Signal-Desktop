@@ -3,6 +3,8 @@
 
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { app, ipcMain } from 'electron';
 import type { BrowserWindow, IpcMainEvent } from 'electron';
 
@@ -100,8 +102,46 @@ export async function startNextStopAshoreAgent(
     if (!request) return;
     pending.delete(item.id);
     clearTimeout(request.timer);
-    if (item.ok === true) request.resolve(item.result);
-    else request.reject(new Error(typeof item.error === 'string' ? item.error : 'Agent renderer request failed.'));
+    if (item.ok !== true) {
+      request.reject(new Error(typeof item.error === 'string' ? item.error : 'Agent renderer request failed.'));
+      return;
+    }
+    if (item.result && typeof item.result === 'object' && 'audioBytes' in item.result) {
+      const audioResult = item.result as {
+        audioBytes?: unknown;
+        fileName?: unknown;
+        contentType?: unknown;
+        duration?: unknown;
+      };
+      let audioBytes: Buffer | undefined;
+      if (audioResult.audioBytes instanceof Uint8Array) {
+        audioBytes = Buffer.from(audioResult.audioBytes);
+      } else if (audioResult.audioBytes instanceof ArrayBuffer) {
+        audioBytes = Buffer.from(new Uint8Array(audioResult.audioBytes));
+      }
+      if (!audioBytes || audioBytes.length < 44 || audioBytes.length > 24 * 1024 * 1024) {
+        request.reject(new Error('Voice attachment payload is invalid or exceeds the 24 MB limit.'));
+        return;
+      }
+      const audioPath = join(
+        app.getPath('temp'),
+        'Next Stop Ashore',
+        'voice',
+        config.accountId,
+        randomUUID() + '.wav'
+      );
+      void mkdir(dirname(audioPath), { recursive: true })
+        .then(() => writeFile(audioPath, audioBytes!, { flag: 'wx', mode: 0o600 }))
+        .then(() => request.resolve({
+          path: audioPath,
+          fileName: typeof audioResult.fileName === 'string' ? audioResult.fileName.slice(0, 160) : 'voice-message.wav',
+          contentType: typeof audioResult.contentType === 'string' ? audioResult.contentType.slice(0, 120) : 'audio/wav',
+          duration: typeof audioResult.duration === 'number' ? audioResult.duration : null,
+        }))
+        .catch(error => request.reject(error instanceof Error ? error : new Error(String(error))));
+      return;
+    }
+    request.resolve(item.result);
   };
 
   const onRendererEvent = (event: IpcMainEvent, value: unknown): void => {
@@ -158,7 +198,7 @@ export async function startNextStopAshoreAgent(
         const timer = setTimeout(() => {
           pending.delete(id);
           reject(new Error('Renderer request timed out: ' + method));
-        }, 45_000);
+        }, method === 'getVoiceAttachment' ? 120_000 : 45_000);
         pending.set(id, { resolve, reject, timer });
         mainWindow.webContents.send('next-stop-ashore:agent-request', {
           id,

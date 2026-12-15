@@ -3,6 +3,7 @@
 
 import { ipcRenderer } from 'electron';
 import { NavTab } from './types/Nav.std.ts';
+import { getLocalAttachmentUrl } from './util/getLocalAttachmentUrl.std.ts';
 
 type AgentRequest = Readonly<{
   id: string;
@@ -98,11 +99,14 @@ function serialiseMessage(message: Record<string, unknown>): Record<string, unkn
     | ReadonlyArray<Record<string, unknown>>
     | undefined;
   const attachments = Array.isArray(rawAttachments)
-    ? rawAttachments.map(attachment => ({
+    ? rawAttachments.map((attachment, index) => ({
+        index,
         contentType: attachment.contentType ?? null,
         fileName: attachment.fileName ?? null,
         size: attachment.size ?? null,
         flags: attachment.flags ?? null,
+        duration: attachment.duration ?? null,
+        isVoiceMessage: Boolean(attachment.isVoiceMessage),
       }))
     : [];
   return {
@@ -141,6 +145,114 @@ async function getMessages(params: Record<string, unknown>): Promise<Array<Recor
     .map(message => serialiseMessage(message as unknown as Record<string, unknown>));
 }
 
+
+function audioBufferToWav(audioBuffer: AudioBuffer): Uint8Array {
+  const targetSampleRate = 16_000;
+  const frameCount = Math.ceil(audioBuffer.duration * targetSampleRate);
+  const dataBytes = frameCount * 2;
+  const output = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(output);
+  const writeText = (offset: number, value: string): void => {
+    for (let index = 0; index < value.length; index += 1) {
+      view.setUint8(offset + index, value.charCodeAt(index));
+    }
+  };
+
+  writeText(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeText(8, 'WAVE');
+  writeText(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetSampleRate, true);
+  view.setUint32(28, targetSampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  const channels = audioBuffer.numberOfChannels;
+  const sourceRate = audioBuffer.sampleRate;
+  const channelData = Array.from(
+    { length: channels },
+    (_, channel) => audioBuffer.getChannelData(channel)
+  );
+  for (let frame = 0; frame < frameCount; frame += 1) {
+    const sourcePosition = (frame * sourceRate) / targetSampleRate;
+    const sourceIndex = Math.floor(sourcePosition);
+    const fraction = sourcePosition - sourceIndex;
+    let sample = 0;
+    for (const channel of channelData) {
+      const left = channel[Math.min(sourceIndex, channel.length - 1)] ?? 0;
+      const right = channel[Math.min(sourceIndex + 1, channel.length - 1)] ?? left;
+      sample += left + (right - left) * fraction;
+    }
+    sample /= channels;
+    const clamped = Math.max(-1, Math.min(1, sample));
+    const pcm = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+    view.setInt16(44 + frame * 2, pcm, true);
+  }
+  return new Uint8Array(output);
+}
+
+async function getVoiceAttachment(
+  params: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const conversationId = String(params.conversationId ?? '');
+  const messageId = String(params.messageId ?? '');
+  const attachmentIndex = Number(params.attachmentIndex);
+  if (!conversationId || !messageId || !Number.isInteger(attachmentIndex) || attachmentIndex < 0) {
+    throw new Error('A valid conversation, message, and audio attachment are required.');
+  }
+
+  const state = window.reduxStore.getState();
+  const message = state.conversations.messagesLookup[messageId] as
+    | (Record<string, unknown> & { attachments?: Array<Record<string, unknown>> })
+    | undefined;
+  if (!message || message.conversationId !== conversationId) {
+    throw new Error('The selected voice message is no longer available.');
+  }
+  const attachment = message.attachments?.[attachmentIndex];
+  if (!attachment) throw new Error('The selected voice attachment is unavailable.');
+  const contentType = String(attachment.contentType ?? '');
+  if (!contentType.startsWith('audio/') && attachment.isVoiceMessage !== true) {
+    throw new Error('The selected attachment is not an audio message.');
+  }
+  if (typeof attachment.path !== 'string' || !attachment.path) {
+    throw new Error('This voice message has not finished downloading in Signal yet. Try again shortly.');
+  }
+
+  const url = getLocalAttachmentUrl(attachment);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Signal could not open the encrypted voice attachment.');
+  const encryptedOrPlainAudio = await response.arrayBuffer();
+  const AudioContextConstructor = window.AudioContext;
+  if (!AudioContextConstructor) throw new Error('This desktop runtime does not support local audio decoding.');
+
+  const context = new AudioContextConstructor();
+  let decoded: AudioBuffer;
+  try {
+    decoded = await context.decodeAudioData(encryptedOrPlainAudio.slice(0));
+  } finally {
+    await context.close().catch(() => undefined);
+  }
+  if (!Number.isFinite(decoded.duration) || decoded.duration <= 0 || decoded.duration > 600) {
+    throw new Error('Voice messages must be no longer than 10 minutes for local transcription.');
+  }
+  const audioBytes = audioBufferToWav(decoded);
+  if (audioBytes.byteLength > 24 * 1024 * 1024) {
+    throw new Error('The converted voice message exceeds the 24 MB local processing limit.');
+  }
+
+  return {
+    audioBytes,
+    fileName: typeof attachment.fileName === 'string' ? attachment.fileName : 'voice-message.wav',
+    contentType: 'audio/wav',
+    duration: decoded.duration,
+  };
+}
+
 async function dispatchRequest(
   method: string,
   params: Record<string, unknown>
@@ -154,6 +266,7 @@ async function dispatchRequest(
   }
   if (method === 'getConversations') return getConversations();
   if (method === 'getMessages') return getMessages(params);
+  if (method === 'getVoiceAttachment') return getVoiceAttachment(params);
   if (method === 'openConversation') {
     const conversationId = String(params.conversationId ?? '');
     if (!conversationId) throw new Error('conversationId is required.');
