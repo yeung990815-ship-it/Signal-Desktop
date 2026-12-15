@@ -223,7 +223,9 @@ async function getVoiceAttachment(
     throw new Error('This voice message has not finished downloading in Signal yet. Try again shortly.');
   }
 
-  const url = getLocalAttachmentUrl(attachment);
+  const url = getLocalAttachmentUrl(
+    attachment as unknown as Parameters<typeof getLocalAttachmentUrl>[0]
+  );
   const response = await fetch(url);
   if (!response.ok) throw new Error('Signal could not open the encrypted voice attachment.');
   const encryptedOrPlainAudio = await response.arrayBuffer();

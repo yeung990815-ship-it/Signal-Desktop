@@ -755,12 +755,17 @@ export function installNextStopAshoreWorkbench(
     }
 
     const isSameOrChildPath = (parent: string, child: string): boolean => {
-      const pathFromParent = relative(resolve(parent), resolve(child));
+      const normalizedParent = resolve(parent);
+      const normalizedChild = resolve(child);
+      const pathFromParent = relative(normalizedParent, normalizedChild);
+      const comparable = process.platform === 'win32'
+        ? pathFromParent.toLowerCase()
+        : pathFromParent;
       return (
-        pathFromParent === '' ||
-        (pathFromParent !== '..' &&
-          !pathFromParent.startsWith('..' + sep) &&
-          !isAbsolute(pathFromParent))
+        comparable === '' ||
+        (comparable !== '..' &&
+          !comparable.startsWith('..' + sep) &&
+          !isAbsolute(comparable))
       );
     };
     if (
