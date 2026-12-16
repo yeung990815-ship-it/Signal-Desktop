@@ -141,13 +141,17 @@ async function getMessages(params: Record<string, unknown>): Promise<Array<Recor
     const loadDeadline = Date.now() + 15_000;
     let loaded = false;
     let sawLoading = false;
+    let finished = false;
     while (Date.now() < loadDeadline) {
       await new Promise(resolve => setTimeout(resolve, 100));
       const nextState = readMessageState();
       if (!nextState) break;
       if (nextState.messageLoadingState != null) sawLoading = true;
       if (nextState.messageIds.length > previousCount) loaded = true;
-      if (sawLoading && nextState.messageLoadingState == null) break;
+      if (sawLoading && nextState.messageLoadingState == null) {
+        finished = true;
+        break;
+      }
     }
     messageState = readMessageState() ?? messageState;
     const lookup = window.reduxStore.getState().conversations.messagesLookup;
@@ -157,7 +161,8 @@ async function getMessages(params: Record<string, unknown>): Promise<Array<Recor
         .map(id => lookup[id])
         .filter(Boolean)
         .map(message => serialiseMessage(message as unknown as Record<string, unknown>)),
-      hasOlder: loaded,
+      // A timeout is retryable; only a completed fetch with no new rows means the history ended.
+      hasOlder: loaded || !finished,
     };
   }
 
