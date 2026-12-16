@@ -108,6 +108,8 @@ function App(): ReactElement {
   const [hasOlderMessages, setHasOlderMessages] = useState(true);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [translations, setTranslations] = useState<Record<string, { originalText: string; translatedText: string }>>({});
+  const conversationRefreshInFlight = useRef(false);
+  const messageRefreshInFlight = useRef(false);
   const [draft, setDraft] = useState('');
   const [accountName, setAccountName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -248,6 +250,8 @@ function App(): ReactElement {
   }, [selectedAccountId, showAllAccounts]);
 
   const refreshConversations = useCallback(async () => {
+    if (conversationRefreshInFlight.current) return;
+    conversationRefreshInFlight.current = true;
     try {
       if (showAllAccounts) {
         const linkedAccounts = accounts.filter(account => account.linked);
@@ -283,6 +287,8 @@ function App(): ReactElement {
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      conversationRefreshInFlight.current = false;
     }
   }, [accounts, selectedAccount, showAllAccounts]);
 
@@ -291,6 +297,8 @@ function App(): ReactElement {
       setMessages([]);
       return;
     }
+    if (messageRefreshInFlight.current) return;
+    messageRefreshInFlight.current = true;
     try {
       const result = await window.nextStopAshore.request(
         selectedAccount.id,
@@ -334,31 +342,65 @@ function App(): ReactElement {
       setTranslations(nextTranslations);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      messageRefreshInFlight.current = false;
     }
   }, [selectedAccount, selectedConversationId, showAllAccounts]);
 
   useEffect(() => {
     void refreshAccounts();
-    const timer = window.setInterval(() => void refreshAccounts(), 2_500);
-    const unsubscribe = window.nextStopAshore.onEvent(() => {
-      void refreshAccounts();
-      void refreshConversations();
+    // Events are the primary update path; this slower refresh is a recovery heartbeat.
+    const timer = window.setInterval(() => void refreshAccounts(), 10_000);
+    const unsubscribe = window.nextStopAshore.onEvent(rawEvent => {
+      if (!rawEvent || typeof rawEvent !== 'object') return;
+      const event = rawEvent as {
+        name?: unknown;
+        payload?: { accountId?: unknown; payload?: unknown };
+      };
+      const name = String(event.name ?? '');
+      const accountId = String(event.payload?.accountId ?? '');
+      const belongsToSelectedAccount = !accountId || accountId === selectedAccountId;
+
+      if (
+        name === 'account-state-changed' ||
+        name === 'account-connected' ||
+        name === 'account-reconnect-error' ||
+        name === 'account-process-exited' ||
+        name === 'account-process-error' ||
+        name === 'account-start-error'
+      ) {
+        void refreshAccounts();
+        void refreshConversations();
+        return;
+      }
+      if (name === 'conversations-changed') {
+        if (belongsToSelectedAccount || showAllAccounts) void refreshConversations();
+        return;
+      }
+      if (name === 'messages-changed' || name === 'new-incoming-message') {
+        if (belongsToSelectedAccount && !showAllAccounts) void refreshMessages();
+        if (name === 'new-incoming-message' && (belongsToSelectedAccount || showAllAccounts)) {
+          void refreshConversations();
+        }
+      }
     });
     return () => {
       window.clearInterval(timer);
       unsubscribe();
     };
-  }, [refreshAccounts, refreshConversations]);
+  }, [refreshAccounts, refreshConversations, refreshMessages, selectedAccountId, showAllAccounts]);
 
   useEffect(() => {
     void refreshConversations();
-    const timer = window.setInterval(() => void refreshConversations(), 5_000);
+    // Fallback for missed events or temporary IPC reconnects.
+    const timer = window.setInterval(() => void refreshConversations(), 15_000);
     return () => window.clearInterval(timer);
   }, [refreshConversations]);
 
   useEffect(() => {
     void refreshMessages();
-    const timer = window.setInterval(() => void refreshMessages(), 3_000);
+    // Fallback for missed message notifications.
+    const timer = window.setInterval(() => void refreshMessages(), 15_000);
     return () => window.clearInterval(timer);
   }, [refreshMessages]);
 
