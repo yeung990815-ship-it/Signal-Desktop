@@ -97,6 +97,7 @@ function App(): ReactElement {
   const [conversations, setConversations] = useState<Array<Conversation>>([]);
   const [selectedConversationId, setSelectedConversationId] = useState('');
   const [messages, setMessages] = useState<Array<Message>>([]);
+  const messageConversationKey = useRef('');
   const [hasOlderMessages, setHasOlderMessages] = useState(true);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [translations, setTranslations] = useState<Record<string, { originalText: string; translatedText: string }>>({});
