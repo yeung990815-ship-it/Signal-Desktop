@@ -152,6 +152,9 @@ function App(): ReactElement {
   selectedConversationKeyRef.current = selectedAccount && selectedConversationId
     ? selectedAccount.id + ':' + selectedConversationId
     : '';
+  useEffect(() => {
+    setLoadingOlderMessages(false);
+  }, [selectedAccountId, selectedConversationId]);
 
   const words = language === 'zh'
     ? {
