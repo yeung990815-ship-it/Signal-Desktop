@@ -1014,11 +1014,26 @@ function App(): ReactElement {
                     )}
                     {message.attachments?.map((attachment, index) => {
                       const contentType = (attachment.contentType || '').toLocaleLowerCase();
-                      const isImage = contentType.startsWith('image/');
-                      const isVideo = contentType.startsWith('video/');
+                      // Match the MIME types served inline by Signal's attachment:// handler.
+                      const isImage = [
+                        'image/avif',
+                        'image/bmp',
+                        'image/gif',
+                        'image/jpeg',
+                        'image/webp',
+                        'image/x-xbitmap',
+                        'image/vnd.microsoft.icon',
+                        'image/ico',
+                        'image/icon',
+                        'image/x-icon',
+                        'image/apng',
+                        'image/png',
+                      ].includes(contentType);
+                      const isVideo = ['video/mp4', 'video/ogg', 'video/webm'].includes(contentType);
                       const isAudio = contentType.startsWith('audio/');
+                      const isImageFile = contentType.startsWith('image/');
                       const label = attachment.fileName ||
-                        (isImage ? words.image : isVideo ? words.video : isAudio ? words.audio : words.file);
+                        (isImageFile ? words.image : isVideo || contentType.startsWith('video/') ? words.video : isAudio ? words.audio : words.file);
                       const size = formatAttachmentSize(attachment.size);
                       return (
                         <div className="message-attachment" key={message.id + ':attachment:' + index}>
@@ -1036,17 +1051,10 @@ function App(): ReactElement {
                               controls
                               preload="metadata"
                             />
-                          ) : isAudio && attachment.attachmentUrl ? (
-                            <audio
-                              className="message-attachment-audio"
-                              src={attachment.attachmentUrl}
-                              controls
-                              preload="metadata"
-                            />
                           ) : (
                             <div className="message-file-card">
                               <span className="message-file-kind">
-                                {attachment.isVoiceMessage ? words.audio : isImage ? words.image : isVideo ? words.video : isAudio ? words.audio : words.file}
+                                {attachment.isVoiceMessage || isAudio ? words.audio : isImageFile ? words.image : isVideo || contentType.startsWith('video/') ? words.video : words.file}
                               </span>
                               <div className="message-file-details">
                                 <strong>{label}</strong>
@@ -1066,7 +1074,7 @@ function App(): ReactElement {
                             </div>
                           )}
                           {attachment.caption && <div className="message-attachment-caption">{attachment.caption}</div>}
-                          {attachment.isVoiceMessage && isAudio && <small className="message-voice-label">{words.audio}</small>}
+                          {attachment.isVoiceMessage && <small className="message-voice-label">{words.audio}</small>}
                         </div>
                       );
                     })}
