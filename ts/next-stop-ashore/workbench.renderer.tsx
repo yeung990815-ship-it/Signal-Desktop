@@ -97,6 +97,8 @@ function App(): ReactElement {
   const [conversations, setConversations] = useState<Array<Conversation>>([]);
   const [selectedConversationId, setSelectedConversationId] = useState('');
   const [messages, setMessages] = useState<Array<Message>>([]);
+  const [hasOlderMessages, setHasOlderMessages] = useState(true);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [translations, setTranslations] = useState<Record<string, { originalText: string; translatedText: string }>>({});
   const [draft, setDraft] = useState('');
   const [accountName, setAccountName] = useState('');
@@ -154,6 +156,8 @@ function App(): ReactElement {
         translating: '正在本地翻译…',
         empty: '暂无会话',
         noMessages: '还没有消息',
+        loadOlder: '加载更早消息',
+        loadingOlder: '正在加载…',
         model: '本地 TranslateGemma 4B',
         modelNote: '首次使用需准备本地模型和推理运行时',
         modelRunning: '本地推理运行中',
@@ -189,6 +193,8 @@ function App(): ReactElement {
         translating: 'Translating locally…',
         empty: 'No conversations',
         noMessages: 'No messages yet',
+        loadOlder: 'Load earlier messages',
+        loadingOlder: 'Loading…',
         model: 'Local TranslateGemma 4B',
         modelNote: 'The local model and inference runtime are required',
         modelRunning: 'Local inference is running',
@@ -266,9 +272,16 @@ function App(): ReactElement {
         selectedAccount.id,
         'getMessages',
         { conversationId: selectedConversationId, limit: 80 }
-      );
-      const nextMessages = Array.isArray(result) ? result as Array<Message> : [];
-      setMessages(nextMessages);
+      ) as { messages?: Array<Message>; hasOlder?: boolean };
+      const nextMessages = Array.isArray(result?.messages) ? result.messages : [];
+      setMessages(previous => {
+        const byId = new Map(previous.map(message => [message.id, message]));
+        for (const message of nextMessages) byId.set(message.id, message);
+        return Array.from(byId.values()).sort(
+          (left, right) => (left.sentAt ?? 0) - (right.sentAt ?? 0)
+        ).slice(-500);
+      });
+      setHasOlderMessages(result?.hasOlder !== false);
       const saved = await window.nextStopAshore.listTranslations(
         selectedAccount.id,
         selectedConversationId
@@ -326,7 +339,7 @@ function App(): ReactElement {
     const run = async () => {
       const translationKey = (messageId: string) =>
         selectedAccountId + ':' + selectedConversationId + ':' + messageId;
-      for (const message of messages.slice(-80)) {
+      for (const message of messages) {
         const key = translationKey(message.id);
         if (
           message.type !== 'incoming' ||
@@ -340,9 +353,8 @@ function App(): ReactElement {
 
         translationInFlight.current.add(key);
         try {
-          const isRecent = message === messages[messages.length - 1] ||
-            message === messages[messages.length - 2] ||
-            message === messages[messages.length - 3];
+          const messageIndex = messages.findIndex(item => item.id === message.id);
+          const isRecent = messageIndex >= Math.max(0, messages.length - 3);
           const translated = await window.nextStopAshore.translate(
             selectedAccountId,
             message.body,
@@ -667,6 +679,36 @@ function App(): ReactElement {
           <div className="message-list">
             {!selectedConversationId && <div className="chat-empty">{words.selectConversation}</div>}
             {selectedConversationId && messages.length === 0 && <div className="chat-empty">{words.noMessages}</div>}
+            {selectedConversationId && messages.length > 0 && hasOlderMessages && (
+              <button
+                className="secondary-button"
+                disabled={loadingOlderMessages}
+                onClick={() => {
+                  if (!selectedAccount || loadingOlderMessages) return;
+                  setLoadingOlderMessages(true);
+                  void window.nextStopAshore.request(
+                    selectedAccount.id,
+                    'getMessages',
+                    { conversationId: selectedConversationId, limit: 80, loadOlder: true }
+                  ).then(result => {
+                    const page = result as { messages?: Array<Message>; hasOlder?: boolean };
+                    const older = Array.isArray(page.messages) ? page.messages : [];
+                    setMessages(previous => {
+                      const byId = new Map(previous.map(message => [message.id, message]));
+                      for (const message of older) byId.set(message.id, message);
+                      return Array.from(byId.values()).sort(
+                        (left, right) => (left.sentAt ?? 0) - (right.sentAt ?? 0)
+                      ).slice(-500);
+                    });
+                    setHasOlderMessages(page.hasOlder === true);
+                  }).catch(cause => {
+                    setError(cause instanceof Error ? cause.message : String(cause));
+                  }).finally(() => setLoadingOlderMessages(false));
+                }}
+              >
+                {loadingOlderMessages ? words.loadingOlder : words.loadOlder}
+              </button>
+            )}
             {messages.map(message => {
               const outgoing = message.type === 'outgoing';
               const translation = translations[
