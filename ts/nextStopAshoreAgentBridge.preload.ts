@@ -106,7 +106,8 @@ function serialiseMessage(message: Record<string, unknown>): Record<string, unkn
   const rawAttachments = message.attachments as
     | ReadonlyArray<Record<string, unknown>>
     | undefined;
-  const attachments = Array.isArray(rawAttachments)
+  const shouldHideContent = Boolean(message.isErased || message.deletedForEveryone);
+  const attachments = !shouldHideContent && Array.isArray(rawAttachments)
     ? rawAttachments.map(attachment => {
         let attachmentUrl: string | null = null;
         if (typeof attachment.path === 'string') {
@@ -140,7 +141,7 @@ function serialiseMessage(message: Record<string, unknown>): Record<string, unkn
   return {
     id: message.id ?? null,
     conversationId: message.conversationId ?? null,
-    body: message.body ?? null,
+    body: shouldHideContent ? null : message.body ?? null,
     type: message.type ?? null,
     sentAt: message.sent_at ?? null,
     receivedAt: message.received_at ?? null,
