@@ -117,7 +117,7 @@ function serialiseMessage(message: Record<string, unknown>): Record<string, unkn
   };
 }
 
-async function getMessages(params: Record<string, unknown>): Promise<Array<Record<string, unknown>>> {
+async function getMessages(params: Record<string, unknown>): Promise<{ messages: Array<Record<string, unknown>>; hasOlder: boolean }> {
   const conversationId = String(params.conversationId ?? '');
   if (!conversationId) throw new Error('conversationId is required.');
   await openConversation(conversationId);
@@ -131,7 +131,7 @@ async function getMessages(params: Record<string, unknown>): Promise<Array<Recor
     await new Promise(resolve => setTimeout(resolve, 100));
     messageState = readMessageState();
   }
-  if (!messageState) return [];
+  if (!messageState) return { messages: [], hasOlder: false };
 
   if (params.loadOlder === true && messageState.messageIds.length > 0) {
     const oldestId = messageState.messageIds[0]!;
