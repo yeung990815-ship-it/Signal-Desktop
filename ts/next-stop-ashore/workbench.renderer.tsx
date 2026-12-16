@@ -110,6 +110,9 @@ function App(): ReactElement {
   const [translations, setTranslations] = useState<Record<string, { originalText: string; translatedText: string }>>({});
   const conversationRefreshInFlight = useRef(false);
   const messageRefreshInFlight = useRef(false);
+  const messageRefreshPending = useRef(false);
+  const messageRequestVersion = useRef(0);
+  const refreshMessagesRef = useRef<() => Promise<void>>(async () => undefined);
   const [draft, setDraft] = useState('');
   const [accountName, setAccountName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -294,10 +297,16 @@ function App(): ReactElement {
 
   const refreshMessages = useCallback(async () => {
     if (showAllAccounts || !selectedAccount?.linked || !selectedConversationId) {
+      messageRequestVersion.current += 1;
+      messageRefreshPending.current = false;
       setMessages([]);
       return;
     }
-    if (messageRefreshInFlight.current) return;
+    const requestVersion = ++messageRequestVersion.current;
+    if (messageRefreshInFlight.current) {
+      messageRefreshPending.current = true;
+      return;
+    }
     messageRefreshInFlight.current = true;
     try {
       const result = await window.nextStopAshore.request(
@@ -306,6 +315,7 @@ function App(): ReactElement {
         { conversationId: selectedConversationId, limit: 80 }
       ) as { messages?: Array<Message>; hasOlder?: boolean };
       const nextMessages = Array.isArray(result?.messages) ? result.messages : [];
+      if (requestVersion !== messageRequestVersion.current) return;
       const conversationKey = selectedAccount.id + ':' + selectedConversationId;
       setMessages(previous => {
         const existing = messageConversationKey.current === conversationKey ? previous : [];
@@ -321,6 +331,7 @@ function App(): ReactElement {
         selectedAccount.id,
         selectedConversationId
       );
+      if (requestVersion !== messageRequestVersion.current) return;
       const nextTranslations: Record<string, { originalText: string; translatedText: string }> = {};
       const translationKey = (messageId: string) =>
         selectedAccount.id + ':' + selectedConversationId + ':' + messageId;
@@ -344,8 +355,13 @@ function App(): ReactElement {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       messageRefreshInFlight.current = false;
+      if (messageRefreshPending.current) {
+        messageRefreshPending.current = false;
+        window.setTimeout(() => void refreshMessagesRef.current(), 0);
+      }
     }
   }, [selectedAccount, selectedConversationId, showAllAccounts]);
+  refreshMessagesRef.current = refreshMessages;
 
   useEffect(() => {
     void refreshAccounts();
