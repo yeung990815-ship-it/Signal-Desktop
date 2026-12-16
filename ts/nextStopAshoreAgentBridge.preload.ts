@@ -133,12 +133,48 @@ async function getMessages(params: Record<string, unknown>): Promise<Array<Recor
   }
   if (!messageState) return [];
 
+  if (params.loadOlder === true && messageState.messageIds.length > 0) {
+    const oldestId = messageState.messageIds[0]!;
+    const previousCount = messageState.messageIds.length;
+    window.reduxActions.conversations.loadOlderMessages(conversationId, oldestId);
+
+    const loadDeadline = Date.now() + 15_000;
+    let loaded = false;
+    while (Date.now() < loadDeadline) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const nextState = readMessageState();
+      if (!nextState) break;
+      if (nextState.messageIds.length > previousCount) {
+        loaded = true;
+        if (nextState.messageLoadingState == null) break;
+      } else if (
+        nextState.messageLoadingState == null &&
+        Date.now() + 1_000 > loadDeadline
+      ) {
+        break;
+      }
+    }
+    messageState = readMessageState() ?? messageState;
+    const lookup = window.reduxStore.getState().conversations.messagesLookup;
+    const ids = messageState.messageIds;
+    return {
+      messages: ids
+        .map(id => lookup[id])
+        .filter(Boolean)
+        .map(message => serialiseMessage(message as unknown as Record<string, unknown>)),
+      hasOlder: loaded,
+    };
+  }
+
   const lookup = window.reduxStore.getState().conversations.messagesLookup;
   const ids = messageState.messageIds.slice(-limit);
-  return ids
-    .map(id => lookup[id])
-    .filter(Boolean)
-    .map(message => serialiseMessage(message as unknown as Record<string, unknown>));
+  return {
+    messages: ids
+      .map(id => lookup[id])
+      .filter(Boolean)
+      .map(message => serialiseMessage(message as unknown as Record<string, unknown>)),
+    hasOlder: true,
+  };
 }
 
 async function dispatchRequest(
