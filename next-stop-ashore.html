@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data:; img-src 'self' data: blob: attachment:; media-src 'self' blob: attachment:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none';" />
   <title>下一站：上岸</title>
   <style>
     :root{font-family:Inter,"Segoe UI",sans-serif;color:#20242c;background:#f4f6f9;font-synthesis:none;text-rendering:optimizeLegibility}
@@ -79,6 +79,20 @@
     .outgoing .message-bubble{background:#eaf2fc}
     .message-translation{margin-top:9px;padding-top:8px;border-top:1px solid #dce4ef;color:#315f91}
     .message-translation small{display:block;margin-bottom:3px;color:#8291a5;font-size:9px}
+    .message-attachment{margin-top:9px;max-width:100%;white-space:normal}
+    .message-attachment-image{display:block;max-width:min(100%,360px);max-height:320px;object-fit:contain;border-radius:8px;background:#eef1f5}
+    .message-attachment-video{display:block;width:min(100%,380px);max-height:300px;border-radius:8px;background:#111}
+    .message-attachment-audio{display:block;width:min(100%,340px);max-width:100%}
+    .message-attachment-caption{margin-top:5px;color:#657287;font-size:11px;white-space:pre-wrap}
+    .message-file-card{display:flex;align-items:center;gap:10px;max-width:380px;min-width:230px;padding:10px 12px;border:1px solid #e2e7ef;border-radius:9px;background:#ffffffa8;white-space:normal}
+    .message-file-kind{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:8px;background:#edf2f8;color:#526783;font-size:10px;font-weight:700}
+    .message-file-details{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+    .message-file-details strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+    .message-file-details small,.message-file-unavailable,.message-voice-label{color:#8490a1;font-size:9px}
+    .message-file-open{flex:none;color:#315f91;font-size:10px;text-decoration:none}
+    .message-file-open:hover{text-decoration:underline}
+    .message-file-unavailable{max-width:110px;text-align:right}
+    .message-voice-label{display:block;margin-top:3px}
     .message-bubble time{display:block;margin-top:6px;text-align:right;font-size:9px;color:#a1aab6}
     .composer{flex:none;padding:14px 18px;border-top:1px solid #e8ebf0;display:flex;align-items:flex-end;gap:12px}
     .composer textarea{flex:1;min-height:76px;max-height:160px;resize:vertical;border:1px solid #dfe4ec;border-radius:9px;padding:11px 12px;outline:none;font-size:13px;line-height:1.5}
