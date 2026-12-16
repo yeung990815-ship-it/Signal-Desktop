@@ -135,24 +135,13 @@ async function getMessages(params: Record<string, unknown>): Promise<{ messages:
 
   if (params.loadOlder === true && messageState.messageIds.length > 0) {
     const oldestId = messageState.messageIds[0]!;
-    const previousCount = messageState.messageIds.length;
-    window.reduxActions.conversations.loadOlderMessages(conversationId, oldestId);
-
-    const loadDeadline = Date.now() + 15_000;
-    let loaded = false;
-    let sawLoading = false;
-    let finished = false;
-    while (Date.now() < loadDeadline) {
-      await new Promise(resolve => setTimeout(resolve, 100));
-      const nextState = readMessageState();
-      if (!nextState) break;
-      if (nextState.messageLoadingState != null) sawLoading = true;
-      if (nextState.messageIds.length > previousCount) loaded = true;
-      if (sawLoading && nextState.messageLoadingState == null) {
-        finished = true;
-        break;
-      }
+    const conversation = window.ConversationController.get(conversationId);
+    if (!conversation) {
+      throw new Error('Conversation is not available for history loading.');
     }
+    // Await Signal's native database-backed pagination directly. The Redux action
+    // wrapper intentionally returns immediately and cannot tell us when loading ends.
+    await conversation.loadOlderMessages(oldestId);
     messageState = readMessageState() ?? messageState;
     const lookup = window.reduxStore.getState().conversations.messagesLookup;
     const ids = messageState.messageIds;
@@ -161,8 +150,8 @@ async function getMessages(params: Record<string, unknown>): Promise<{ messages:
         .map(id => lookup[id])
         .filter(Boolean)
         .map(message => serialiseMessage(message as unknown as Record<string, unknown>)),
-      // A timeout is retryable; only a completed fetch with no new rows means the history ended.
-      hasOlder: loaded || !finished,
+      hasOlder: messageState.messageIds.length > 0 &&
+        messageState.messageIds[0] !== oldestId,
     };
   }
 
