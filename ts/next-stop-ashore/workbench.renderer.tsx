@@ -23,7 +23,11 @@ type Conversation = {
   id: string;
   title: string;
   type: string;
+  groupId?: string | null;
   e164: string | null;
+  serviceId?: string | null;
+  isArchived?: boolean;
+  isBlocked?: boolean;
   unreadCount: number;
   lastMessage?: { text?: string | null; timestamp?: number | null } | null;
   accountId?: string;
@@ -94,6 +98,9 @@ function App(): ReactElement {
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [showAllAccounts, setShowAllAccounts] = useState(true);
   const [conversationSearch, setConversationSearch] = useState('');
+  const [conversationFilter, setConversationFilter] = useState<'all' | 'contacts' | 'groups' | 'unread'>('all');
+  const [showArchived, setShowArchived] = useState(false);
+  const [showBlocked, setShowBlocked] = useState(false);
   const [conversations, setConversations] = useState<Array<Conversation>>([]);
   const [selectedConversationId, setSelectedConversationId] = useState('');
   const [messages, setMessages] = useState<Array<Message>>([]);
@@ -141,6 +148,14 @@ function App(): ReactElement {
         conversations: '会话',
         allAccounts: '全部账号',
         searchConversations: '搜索联系人、群组或消息预览',
+        filterAll: '全部',
+        filterContacts: '联系人',
+        filterGroups: '群组',
+        filterUnread: '未读',
+        showArchived: '显示已归档',
+        showBlocked: '显示已屏蔽',
+        groupLabel: '群组',
+        contactLabel: '联系人',
         selectAccount: '先添加并关联一个 Signal 账号',
         notLinked: '请使用手机 Signal 扫描二维码完成设备关联',
         startLink: '生成关联二维码',
@@ -178,6 +193,14 @@ function App(): ReactElement {
         conversations: 'Conversations',
         allAccounts: 'All accounts',
         searchConversations: 'Search contacts, groups or message previews',
+        filterAll: 'All',
+        filterContacts: 'Contacts',
+        filterGroups: 'Groups',
+        filterUnread: 'Unread',
+        showArchived: 'Show archived',
+        showBlocked: 'Show blocked',
+        groupLabel: 'Group',
+        contactLabel: 'Contact',
         selectAccount: 'Add and link a Signal account first',
         notLinked: 'Scan the QR code with Signal on your phone',
         startLink: 'Generate link QR code',
@@ -484,9 +507,22 @@ function App(): ReactElement {
   };
 
   const filteredConversations = conversations.filter(conversation => {
+    const isGroup = String(conversation.type).toLocaleLowerCase().includes('group') ||
+      Boolean(conversation.groupId);
+    if (!showArchived && conversation.isArchived) return false;
+    if (!showBlocked && conversation.isBlocked) return false;
+    if (conversationFilter === 'groups' && !isGroup) return false;
+    if (conversationFilter === 'contacts' && isGroup) return false;
+    if (conversationFilter === 'unread' && conversation.unreadCount <= 0) return false;
     const query = conversationSearch.trim().toLocaleLowerCase();
     if (!query) return true;
-    return [conversation.title, conversation.accountName, conversation.e164, conversation.lastMessage?.text]
+    return [
+      conversation.title,
+      conversation.accountName,
+      conversation.e164,
+      conversation.serviceId,
+      conversation.lastMessage?.text,
+    ]
       .filter(Boolean)
       .some(value => String(value).toLocaleLowerCase().includes(query));
   });
@@ -595,6 +631,27 @@ function App(): ReactElement {
               onChange={event => setConversationSearch(event.target.value)}
               placeholder={words.searchConversations}
             />
+            <div className="conversation-filters" role="group" aria-label={words.conversations}>
+              {([
+                ['all', words.filterAll],
+                ['contacts', words.filterContacts],
+                ['groups', words.filterGroups],
+                ['unread', words.filterUnread],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  className={'conversation-filter ' + (conversationFilter === value ? 'active' : '')}
+                  aria-pressed={conversationFilter === value}
+                  onClick={() => setConversationFilter(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="conversation-visibility">
+              <label><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />{words.showArchived}</label>
+              <label><input type="checkbox" checked={showBlocked} onChange={event => setShowBlocked(event.target.checked)} />{words.showBlocked}</label>
+            </div>
           </div>
           {showAllAccounts ? (
             <div className="conversation-list">
@@ -608,10 +665,12 @@ function App(): ReactElement {
                     setSelectedConversationId(conversation.id);
                   }}
                 >
-                  <span className="conversation-avatar">{conversation.title.slice(0, 1)}</span>
+                  <span className="conversation-avatar">
+                    {String(conversation.type).toLocaleLowerCase().includes('group') || conversation.groupId ? '群' : conversation.title.slice(0, 1)}
+                  </span>
                   <span className="conversation-copy">
                     <strong>{conversation.title}</strong>
-                    <small>{conversation.accountName} · {conversation.lastMessage?.text || conversation.type}</small>
+                    <small>{conversation.accountName} · {(String(conversation.type).toLocaleLowerCase().includes('group') || conversation.groupId) ? words.groupLabel : words.contactLabel} · {conversation.lastMessage?.text || conversation.e164 || ''}</small>
                   </span>
                   {conversation.unreadCount > 0 && <span className="unread">{conversation.unreadCount}</span>}
                 </button>
