@@ -69,6 +69,7 @@ type Runtime = {
   stopping?: boolean;
   reconnectAttempts?: number;
   reconnectTimer?: NodeJS.Timeout;
+  stableConnectionTimer?: NodeJS.Timeout;
 };
 
 const CONFIG_VERSION = 1;
@@ -157,7 +158,13 @@ function delay(milliseconds: number): Promise<void> {
 function scheduleReconnect(record: StoredAccount, runtime: Runtime): void {
   if (shuttingDown || runtime.stopping || runtime.reconnectTimer) return;
   const attempts = runtime.reconnectAttempts ?? 0;
-  const waitMs = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
+  const baseWaitMs = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
+  // Stable per-account jitter prevents many linked accounts retrying in lockstep.
+  const jitterSeed = Array.from(record.id).reduce(
+    (seed, character) => (seed * 31 + character.charCodeAt(0)) >>> 0,
+    0
+  );
+  const waitMs = baseWaitMs + Math.floor((jitterSeed % 1_000) / 1_000 * Math.min(5_000, baseWaitMs * 0.2));
   runtime.reconnectAttempts = attempts + 1;
   runtime.reconnectTimer = setTimeout(() => {
     runtime.reconnectTimer = undefined;
@@ -224,6 +231,8 @@ async function waitForAgent(record: StoredAccount, runtime: Runtime): Promise<vo
     runtime.child = child;
     child.unref();
     child.once('exit', (code, signal) => {
+      if (runtime.stableConnectionTimer) clearTimeout(runtime.stableConnectionTimer);
+      runtime.stableConnectionTimer = undefined;
       runtime.client?.close();
       runtime.client = undefined;
       runtime.child = undefined;
@@ -272,8 +281,9 @@ async function connectToAgent(
       await client.connect();
       runtime.client = client;
       runtime.error = undefined;
-      runtime.reconnectAttempts = 0;
       client.on('disconnected', () => {
+        if (runtime.stableConnectionTimer) clearTimeout(runtime.stableConnectionTimer);
+        runtime.stableConnectionTimer = undefined;
         if (runtime.client === client) runtime.client = undefined;
         scheduleReconnect(record, runtime);
       });
@@ -284,6 +294,11 @@ async function connectToAgent(
         }
       });
       await client.request('ping', {}, 3_000);
+      if (runtime.stableConnectionTimer) clearTimeout(runtime.stableConnectionTimer);
+      runtime.stableConnectionTimer = setTimeout(() => {
+        runtime.reconnectAttempts = 0;
+        runtime.stableConnectionTimer = undefined;
+      }, 60_000);
       publish('account-connected', { accountId: record.id });
       return;
     } catch (error) {
@@ -312,6 +327,7 @@ async function startAgent(accountId: string): Promise<void> {
   runtime.starting = waitForAgent(record, runtime)
     .catch(error => {
       runtime!.error = error instanceof Error ? error.message : String(error);
+      scheduleReconnect(record, runtime!);
       throw error;
     })
     .finally(() => {
@@ -328,6 +344,10 @@ async function stopAgent(accountId: string): Promise<void> {
   if (runtime.reconnectTimer) {
     clearTimeout(runtime.reconnectTimer);
     runtime.reconnectTimer = undefined;
+  }
+  if (runtime.stableConnectionTimer) {
+    clearTimeout(runtime.stableConnectionTimer);
+    runtime.stableConnectionTimer = undefined;
   }
   const client = runtime.client;
   const child = runtime.child;
@@ -648,6 +668,7 @@ export function installNextStopAshoreWorkbench(
     for (const runtime of runtimes.values()) {
       runtime.stopping = true;
       if (runtime.reconnectTimer) clearTimeout(runtime.reconnectTimer);
+      if (runtime.stableConnectionTimer) clearTimeout(runtime.stableConnectionTimer);
       runtime.client?.close();
       runtime.child?.kill();
     }
