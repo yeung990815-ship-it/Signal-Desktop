@@ -274,8 +274,11 @@ function App(): ReactElement {
         { conversationId: selectedConversationId, limit: 80 }
       ) as { messages?: Array<Message>; hasOlder?: boolean };
       const nextMessages = Array.isArray(result?.messages) ? result.messages : [];
+      const conversationKey = selectedAccount.id + ':' + selectedConversationId;
       setMessages(previous => {
-        const byId = new Map(previous.map(message => [message.id, message]));
+        const existing = messageConversationKey.current === conversationKey ? previous : [];
+        messageConversationKey.current = conversationKey;
+        const byId = new Map(existing.map(message => [message.id, message]));
         for (const message of nextMessages) byId.set(message.id, message);
         return Array.from(byId.values()).sort(
           (left, right) => (left.sentAt ?? 0) - (right.sentAt ?? 0)
