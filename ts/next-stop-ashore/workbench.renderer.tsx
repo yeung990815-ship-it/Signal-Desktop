@@ -14,7 +14,12 @@ type PublicAccount = {
   number: string | null;
   installerStep: string | null;
   provisioningUrl: string | null;
+  provisioningUrlState: number | null;
+  provisioningUrlError: string | null;
+  installerError: string | null;
+  isConfirmingDataDeletion: boolean;
   backupStep: string | null;
+  backupError: string | null;
   backupProgress: { currentBytes: number; totalBytes: number } | null;
   error: string | null;
 };
@@ -143,6 +148,10 @@ function App(): ReactElement {
     () => accounts.find(account => account.id === selectedAccountId),
     [accounts, selectedAccountId]
   );
+  const selectedConversationKeyRef = useRef('');
+  selectedConversationKeyRef.current = selectedAccount && selectedConversationId
+    ? selectedAccount.id + ':' + selectedConversationId
+    : '';
 
   const words = language === 'zh'
     ? {
@@ -169,6 +178,13 @@ function App(): ReactElement {
         offline: '后台未连接',
         linked: '已关联',
         linking: '等待手机扫码',
+        qrLoading: '正在连接 Signal 并生成二维码…',
+        qrFailed: '二维码生成失败，请检查网络后重试。',
+        qrRetry: '重新生成二维码',
+        confirmDataDeletion: '确认并继续',
+        cancelLink: '取消关联',
+        dataDeletionWarning: 'Signal 检测到需要清除当前桌面端本地数据才能关联。只有确认可以清除本地数据后，才继续此操作。',
+        backupFailed: '历史记录传输未完成',
         history: '历史记录传输',
         messages: '消息',
         selectConversation: '选择一个会话开始沟通',
@@ -214,6 +230,13 @@ function App(): ReactElement {
         offline: 'Agent offline',
         linked: 'Linked',
         linking: 'Waiting for QR scan',
+        qrLoading: 'Connecting to Signal and generating a QR code…',
+        qrFailed: 'Could not generate a QR code. Check the connection and try again.',
+        qrRetry: 'Generate a new QR code',
+        confirmDataDeletion: 'Confirm and continue',
+        cancelLink: 'Cancel linking',
+        dataDeletionWarning: 'Signal says local desktop data must be deleted before this account can be linked. Continue only if you agree to clear the existing local data.',
+        backupFailed: 'History transfer did not complete',
         history: 'History transfer',
         messages: 'Messages',
         selectConversation: 'Select a conversation',
@@ -536,6 +559,33 @@ function App(): ReactElement {
     }
   };
 
+  const confirmDataDeletion = async () => {
+    if (!selectedAccount || !selectedAccount.isConfirmingDataDeletion) return;
+    setBusy(true);
+    setError('');
+    try {
+      await window.nextStopAshore.request(selectedAccount.id, 'confirmDataDeletion');
+      await refreshAccounts();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelLink = async () => {
+    if (!selectedAccount) return;
+    setBusy(true);
+    try {
+      await window.nextStopAshore.request(selectedAccount.id, 'cancelLink');
+      await refreshAccounts();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const removeAccount = async () => {
     if (!selectedAccount) return;
     setBusy(true);
@@ -587,6 +637,37 @@ function App(): ReactElement {
 
   const provisioningUrl = selectedAccount?.provisioningUrl;
   const qr = provisioningUrl ? qrImage(provisioningUrl) : '';
+  const linkErrorCode = selectedAccount?.provisioningUrlError || selectedAccount?.installerError;
+  const linkErrorLabels: Record<string, string> = language === 'zh'
+    ? {
+        MaxRotations: '二维码刷新次数已达到上限，请重新生成。',
+        Timeout: '等待扫码超时，请重新生成二维码。',
+        Unknown: '关联过程中发生未知错误，请重试。',
+        NetworkIssue: '网络或证书连接异常，请检查网络设置。',
+        TooManyDevices: '已达到 Signal 允许的关联设备数量上限。',
+        TooOld: '手机端或桌面端版本过旧，请先更新 Signal。',
+        ConnectionFailed: '无法连接 Signal 服务，请检查网络。',
+        QRCodeFailed: '二维码关联失败，请重新尝试。',
+        UnsupportedVersion: '当前备份版本不受支持。',
+        Retriable: '历史记录传输暂时失败，可以稍后重试。',
+        Fatal: '历史记录传输失败，请检查 Signal 提供的恢复选项。',
+        Canceled: '历史记录传输已取消。',
+      }
+    : {
+        MaxRotations: 'The QR code reached its rotation limit. Generate a new one.',
+        Timeout: 'QR scan timed out. Generate a new code.',
+        Unknown: 'An unexpected linking error occurred. Try again.',
+        NetworkIssue: 'A network or certificate connection issue occurred.',
+        TooManyDevices: 'The Signal linked-device limit has been reached.',
+        TooOld: 'The mobile or desktop Signal version is too old. Update Signal first.',
+        ConnectionFailed: 'Could not connect to Signal. Check the network.',
+        QRCodeFailed: 'QR linking failed. Please try again.',
+        UnsupportedVersion: 'This backup version is not supported.',
+        Retriable: 'History transfer temporarily failed. You can retry later.',
+        Fatal: 'History transfer failed. Check the recovery options provided by Signal.',
+        Canceled: 'History transfer was canceled.',
+      };
+  const linkErrorLabel = linkErrorCode ? linkErrorLabels[linkErrorCode] || String(linkErrorCode) : '';
 
   return (
     <div className="app-shell">
@@ -738,27 +819,62 @@ function App(): ReactElement {
           ) : !selectedAccount?.linked ? (
             <div className="link-card">
               <div className="link-status">{selectedAccount?.connected ? words.connected : words.offline}</div>
-              {qr ? <img className="qr-code" src={qr} alt="Signal device-link QR code" /> : <div className="qr-placeholder">QR</div>}
-              <strong>{words.notLinked}</strong>
-              <p>{words.scan}</p>
+              {selectedAccount?.isConfirmingDataDeletion ? (
+                <>
+                  <strong>{words.dataDeletionWarning}</strong>
+                  <div className="link-actions">
+                    <button className="primary-button" onClick={() => void confirmDataDeletion()} disabled={busy}>
+                      {words.confirmDataDeletion}
+                    </button>
+                    <button className="secondary-button" onClick={() => void cancelLink()} disabled={busy}>
+                      {words.cancelLink}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {qr
+                    ? <img className="qr-code" src={qr} alt="Signal device-link QR code" />
+                    : <div className="qr-placeholder">{selectedAccount?.provisioningUrlState === 0 ? words.qrLoading : 'QR'}</div>}
+                  <strong>{words.notLinked}</strong>
+                  <p>{words.scan}</p>
+                  {!qr && selectedAccount?.provisioningUrlState === 0 && <small>{words.qrLoading}</small>}
+                  {linkErrorLabel && <small className="error-text">{linkErrorLabel}</small>}
+                  <button className="primary-button" onClick={() => void startLink()} disabled={busy || !selectedAccount}>
+                    {selectedAccount?.provisioningUrlState === 2 || linkErrorCode ? words.qrRetry : words.startLink}
+                  </button>
+                  {selectedAccount?.backupStep && (
+                    <div className="backup-progress">
+                      {words.history}: {selectedAccount.backupStep}
+                      {selectedAccount.backupProgress && selectedAccount.backupProgress.totalBytes > 0 && (
+                        <progress
+                          value={selectedAccount.backupProgress.currentBytes}
+                          max={selectedAccount.backupProgress.totalBytes}
+                        />
+                      )}
+                      {selectedAccount.backupError && <small className="error-text">{words.backupFailed}: {linkErrorLabels[selectedAccount.backupError] || selectedAccount.backupError}</small>}
+                    </div>
+                  )}
+                </>
+              )}
+              {selectedAccount?.error && <small className="error-text">{selectedAccount.error}</small>}
+            </div>
+          ) : (
+            <div className="conversation-list">
               {selectedAccount?.backupStep && (
-                <div className="backup-progress">
-                  {words.history}: {selectedAccount.backupStep}
-                  {selectedAccount.backupProgress && (
+                <div className="backup-progress backup-progress-banner">
+                  <strong>{words.history}: {selectedAccount.backupStep}</strong>
+                  {selectedAccount.backupProgress && selectedAccount.backupProgress.totalBytes > 0 && (
                     <progress
                       value={selectedAccount.backupProgress.currentBytes}
                       max={selectedAccount.backupProgress.totalBytes}
                     />
                   )}
+                  {selectedAccount.backupError && (
+                    <small className="error-text">{words.backupFailed}: {linkErrorLabel || selectedAccount.backupError}</small>
+                  )}
                 </div>
               )}
-              <button className="primary-button" onClick={() => void startLink()} disabled={busy || !selectedAccount}>
-                {words.startLink}
-              </button>
-              {selectedAccount?.error && <small className="error-text">{selectedAccount.error}</small>}
-            </div>
-          ) : (
-            <div className="conversation-list">
               {filteredConversations.map(conversation => (
                 <button
                   key={conversation.id}
@@ -806,12 +922,14 @@ function App(): ReactElement {
                 disabled={loadingOlderMessages}
                 onClick={() => {
                   if (!selectedAccount || loadingOlderMessages) return;
+                  const requestKey = selectedAccount.id + ':' + selectedConversationId;
                   setLoadingOlderMessages(true);
                   void window.nextStopAshore.request(
                     selectedAccount.id,
                     'getMessages',
                     { conversationId: selectedConversationId, limit: 80, loadOlder: true }
                   ).then(result => {
+                    if (selectedConversationKeyRef.current !== requestKey) return;
                     const page = result as { messages?: Array<Message>; hasOlder?: boolean };
                     const older = Array.isArray(page.messages) ? page.messages : [];
                     setMessages(previous => {
@@ -823,8 +941,12 @@ function App(): ReactElement {
                     });
                     setHasOlderMessages(page.hasOlder === true);
                   }).catch(cause => {
-                    setError(cause instanceof Error ? cause.message : String(cause));
-                  }).finally(() => setLoadingOlderMessages(false));
+                    if (selectedConversationKeyRef.current === requestKey) {
+                      setError(cause instanceof Error ? cause.message : String(cause));
+                    }
+                  }).finally(() => {
+                    if (selectedConversationKeyRef.current === requestKey) setLoadingOlderMessages(false);
+                  });
                 }}
               >
                 {loadingOlderMessages ? words.loadingOlder : words.loadOlder}
