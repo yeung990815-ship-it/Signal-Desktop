@@ -1,7 +1,7 @@
 // Copyright 2026 Next Stop Ashore contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import QR from 'qrcode-generator';
@@ -104,6 +104,7 @@ function App(): ReactElement {
   const [error, setError] = useState('');
   const [language, setLanguage] = useState<'zh' | 'en'>('zh');
   const [translationStatus, setTranslationStatus] = useState<TranslationStatus | null>(null);
+  const translationInFlight = useRef(new Set<string>());
 
   useEffect(() => {
     let cancelled = false;
@@ -273,14 +274,22 @@ function App(): ReactElement {
         selectedConversationId
       );
       const nextTranslations: Record<string, { originalText: string; translatedText: string }> = {};
+      const translationKey = (messageId: string) =>
+        selectedAccount.id + ':' + selectedConversationId + ':' + messageId;
       for (const item of saved) {
         const key = item.messageId || ('sentAt:' + String(item.sentAt));
-        nextTranslations[key] = { originalText: item.originalText, translatedText: item.translatedText };
-        if (item.sentAt != null) nextTranslations['sentAt:' + String(item.sentAt)] = nextTranslations[key]!;
+        const record = { originalText: item.originalText, translatedText: item.translatedText };
+        nextTranslations[translationKey(key)] = record;
+        if (item.sentAt != null) {
+          nextTranslations[translationKey('sentAt:' + String(item.sentAt))] = record;
+        }
       }
       for (const message of nextMessages) {
-        const record = nextTranslations[message.id] || (message.sentAt != null ? nextTranslations['sentAt:' + String(message.sentAt)] : undefined);
-        if (record) nextTranslations[message.id] = record;
+        const record = nextTranslations[translationKey(message.id)] ||
+          (message.sentAt != null
+            ? nextTranslations[translationKey('sentAt:' + String(message.sentAt))]
+            : undefined);
+        if (record) nextTranslations[translationKey(message.id)] = record;
       }
       setTranslations(nextTranslations);
     } catch (cause) {
@@ -314,24 +323,31 @@ function App(): ReactElement {
   }, [refreshMessages]);
 
   useEffect(() => {
-    let cancelled = false;
     const run = async () => {
-      for (const message of messages.slice(-24)) {
+      const translationKey = (messageId: string) =>
+        selectedAccountId + ':' + selectedConversationId + ':' + messageId;
+      for (const message of messages.slice(-80)) {
+        const key = translationKey(message.id);
         if (
-          cancelled ||
           message.type !== 'incoming' ||
           !message.body ||
           isChinese(message.body) ||
-          translations[message.id]
+          translations[key] ||
+          translationInFlight.current.has(key)
         ) {
           continue;
         }
+
+        translationInFlight.current.add(key);
         try {
+          const isRecent = message === messages[messages.length - 1] ||
+            message === messages[messages.length - 2] ||
+            message === messages[messages.length - 3];
           const translated = await window.nextStopAshore.translate(
             selectedAccountId,
             message.body,
             'incoming-' + message.id,
-            'incoming'
+            isRecent ? 'incoming' : 'history'
           );
           await window.nextStopAshore.saveTranslation({
             accountId: selectedAccountId,
@@ -342,24 +358,19 @@ function App(): ReactElement {
             originalText: message.body,
             translatedText: translated,
           });
-          if (!cancelled) {
-            setTranslations(previous => ({
-              ...previous,
-              [message.id]: { originalText: message.body!, translatedText: translated },
-            }));
-          }
+          setTranslations(previous => ({
+            ...previous,
+            [key]: { originalText: message.body!, translatedText: translated },
+          }));
         } catch (cause) {
-          if (!cancelled) {
-            setError(cause instanceof Error ? cause.message : String(cause));
-          }
+          setError(cause instanceof Error ? cause.message : String(cause));
           break;
+        } finally {
+          translationInFlight.current.delete(key);
         }
       }
     };
     void run();
-    return () => {
-      cancelled = true;
-    };
   }, [messages, translations, selectedAccountId, selectedConversationId]);
 
   const addAccount = async () => {
@@ -658,19 +669,22 @@ function App(): ReactElement {
             {selectedConversationId && messages.length === 0 && <div className="chat-empty">{words.noMessages}</div>}
             {messages.map(message => {
               const outgoing = message.type === 'outgoing';
+              const translation = translations[
+                selectedAccountId + ':' + selectedConversationId + ':' + message.id
+              ];
               return (
                 <article key={message.id} className={'message-row ' + (outgoing ? 'outgoing' : 'incoming')}>
                   <div className="message-bubble">
                     {message.body && (
                       <div className="message-original">
                         <small>{words.original}</small>
-                        {translations[message.id]?.originalText || message.body}
+                        {translation?.originalText || message.body}
                       </div>
                     )}
-                    {translations[message.id]?.translatedText && (
+                    {translation?.translatedText && (
                       <div className="message-translation">
                         <small>{words.translated}</small>
-                        {translations[message.id]!.translatedText}
+                        {translation.translatedText}
                       </div>
                     )}
                     <time>{message.sentAt ? new Date(message.sentAt).toLocaleTimeString() : ''}</time>
