@@ -3,6 +3,7 @@
 
 import { ipcRenderer } from 'electron';
 import { NavTab } from './types/Nav.std.ts';
+import { getLocalAttachmentUrl } from './util/getLocalAttachmentUrl.std.ts';
 
 type AgentRequest = Readonly<{
   id: string;
@@ -106,12 +107,35 @@ function serialiseMessage(message: Record<string, unknown>): Record<string, unkn
     | ReadonlyArray<Record<string, unknown>>
     | undefined;
   const attachments = Array.isArray(rawAttachments)
-    ? rawAttachments.map(attachment => ({
-        contentType: attachment.contentType ?? null,
-        fileName: attachment.fileName ?? null,
-        size: attachment.size ?? null,
-        flags: attachment.flags ?? null,
-      }))
+    ? rawAttachments.map(attachment => {
+        let attachmentUrl: string | null = null;
+        if (typeof attachment.path === 'string') {
+          try {
+            // Reuse Signal's registered attachment:// protocol. Never expose the
+            // underlying filesystem path to the separate workbench renderer.
+            attachmentUrl = getLocalAttachmentUrl(
+              attachment as Parameters<typeof getLocalAttachmentUrl>[0]
+            );
+          } catch {
+            // A missing or unavailable local attachment remains a metadata-only card.
+          }
+        }
+        return {
+          contentType:
+            typeof attachment.contentType === 'string'
+              ? attachment.contentType
+              : null,
+          fileName:
+            typeof attachment.fileName === 'string' ? attachment.fileName : null,
+          size: typeof attachment.size === 'number' ? attachment.size : null,
+          width: typeof attachment.width === 'number' ? attachment.width : null,
+          height: typeof attachment.height === 'number' ? attachment.height : null,
+          duration: typeof attachment.duration === 'number' ? attachment.duration : null,
+          caption: typeof attachment.caption === 'string' ? attachment.caption : null,
+          isVoiceMessage: attachment.isVoiceMessage === true,
+          attachmentUrl,
+        };
+      })
     : [];
   return {
     id: message.id ?? null,
