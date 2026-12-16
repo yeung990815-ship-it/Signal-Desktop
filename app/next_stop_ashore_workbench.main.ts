@@ -25,7 +25,12 @@ type AgentStatus = Readonly<{
   ourNumber?: string | null;
   installerStep?: string | null;
   provisioningUrl?: string | null;
+  provisioningUrlState?: number | null;
+  provisioningUrlError?: string | null;
+  installerError?: string | null;
+  isConfirmingDataDeletion?: boolean;
   backupStep?: string | null;
+  backupError?: string | null;
   backupProgress?: { currentBytes: number; totalBytes: number } | null;
 }>;
 
@@ -37,7 +42,12 @@ type PublicAccount = Readonly<{
   number: string | null;
   installerStep: string | null;
   provisioningUrl: string | null;
+  provisioningUrlState: number | null;
+  provisioningUrlError: string | null;
+  installerError: string | null;
+  isConfirmingDataDeletion: boolean;
   backupStep: string | null;
+  backupError: string | null;
   backupProgress: { currentBytes: number; totalBytes: number } | null;
   error: string | null;
 }>;
@@ -77,6 +87,8 @@ const ALLOWED_METHODS = new Set([
   'getStatus',
   'getConversations',
   'getMessages',
+  'confirmDataDeletion',
+  'cancelLink',
   'openConversation',
   'sendMessage',
 ]);
@@ -383,7 +395,12 @@ async function getPublicAccount(record: StoredAccount): Promise<PublicAccount> {
     number: status.ourNumber ?? null,
     installerStep: status.installerStep ?? null,
     provisioningUrl: status.provisioningUrl ?? null,
+    provisioningUrlState: status.provisioningUrlState ?? null,
+    provisioningUrlError: status.provisioningUrlError ?? null,
+    installerError: status.installerError ?? null,
+    isConfirmingDataDeletion: status.isConfirmingDataDeletion === true,
     backupStep: status.backupStep ?? null,
+    backupError: status.backupError ?? null,
     backupProgress: status.backupProgress ?? null,
     error: runtime?.error ?? null,
   };
