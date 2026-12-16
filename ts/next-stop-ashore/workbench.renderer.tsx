@@ -46,6 +46,18 @@ type TranslationStatus = {
   expectedModelBytes: number;
 };
 
+type MessageAttachment = {
+  contentType: string | null;
+  fileName: string | null;
+  size: number | null;
+  width: number | null;
+  height: number | null;
+  duration: number | null;
+  caption: string | null;
+  isVoiceMessage: boolean;
+  attachmentUrl: string | null;
+};
+
 type Message = {
   id: string;
   conversationId: string;
@@ -53,6 +65,7 @@ type Message = {
   type: string;
   sentAt: number | null;
   receivedAt: number | null;
+  attachments?: Array<MessageAttachment>;
 };
 
 type WorkbenchApi = {
@@ -87,6 +100,18 @@ declare global {
 
 function isChinese(text: string): boolean {
   return /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/u.test(text);
+}
+
+function formatAttachmentSize(size: number | null): string {
+  if (size == null || !Number.isFinite(size) || size <= 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = size;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
 }
 
 function qrImage(value: string): string {
@@ -208,6 +233,12 @@ function App(): ReactElement {
         error: '操作未完成',
         original: '原文',
         translated: '译文',
+        image: '图片',
+        video: '视频',
+        audio: '音频',
+        file: '文件',
+        attachmentUnavailable: '附件尚未下载或暂时不可用',
+        openAttachment: '打开附件',
       }
     : {
         subtitle: 'Cross-language workspace for overseas commerce',
@@ -260,6 +291,12 @@ function App(): ReactElement {
         error: 'Action incomplete',
         original: 'Original',
         translated: 'Translation',
+        image: 'Image',
+        video: 'Video',
+        audio: 'Audio',
+        file: 'File',
+        attachmentUnavailable: 'Attachment is not downloaded or is unavailable',
+        openAttachment: 'Open attachment',
       };
 
   const refreshAccounts = useCallback(async () => {
@@ -975,6 +1012,64 @@ function App(): ReactElement {
                         {translation.translatedText}
                       </div>
                     )}
+                    {message.attachments?.map((attachment, index) => {
+                      const contentType = (attachment.contentType || '').toLocaleLowerCase();
+                      const isImage = contentType.startsWith('image/');
+                      const isVideo = contentType.startsWith('video/');
+                      const isAudio = contentType.startsWith('audio/');
+                      const label = attachment.fileName ||
+                        (isImage ? words.image : isVideo ? words.video : isAudio ? words.audio : words.file);
+                      const size = formatAttachmentSize(attachment.size);
+                      return (
+                        <div className="message-attachment" key={message.id + ':attachment:' + index}>
+                          {isImage && attachment.attachmentUrl ? (
+                            <img
+                              className="message-attachment-image"
+                              src={attachment.attachmentUrl}
+                              alt={label}
+                              loading="lazy"
+                            />
+                          ) : isVideo && attachment.attachmentUrl ? (
+                            <video
+                              className="message-attachment-video"
+                              src={attachment.attachmentUrl}
+                              controls
+                              preload="metadata"
+                            />
+                          ) : isAudio && attachment.attachmentUrl ? (
+                            <audio
+                              className="message-attachment-audio"
+                              src={attachment.attachmentUrl}
+                              controls
+                              preload="metadata"
+                            />
+                          ) : (
+                            <div className="message-file-card">
+                              <span className="message-file-kind">
+                                {attachment.isVoiceMessage ? words.audio : isImage ? words.image : isVideo ? words.video : isAudio ? words.audio : words.file}
+                              </span>
+                              <div className="message-file-details">
+                                <strong>{label}</strong>
+                                <small>{[size, attachment.contentType].filter(Boolean).join(' · ')}</small>
+                              </div>
+                              {attachment.attachmentUrl ? (
+                                <a
+                                  className="message-file-open"
+                                  href={attachment.attachmentUrl}
+                                  download={attachment.fileName || true}
+                                >
+                                  {words.openAttachment}
+                                </a>
+                              ) : (
+                                <small className="message-file-unavailable">{words.attachmentUnavailable}</small>
+                              )}
+                            </div>
+                          )}
+                          {attachment.caption && <div className="message-attachment-caption">{attachment.caption}</div>}
+                          {attachment.isVoiceMessage && isAudio && <small className="message-voice-label">{words.audio}</small>}
+                        </div>
+                      );
+                    })}
                     <time>{message.sentAt ? new Date(message.sentAt).toLocaleTimeString() : ''}</time>
                   </div>
                 </article>
