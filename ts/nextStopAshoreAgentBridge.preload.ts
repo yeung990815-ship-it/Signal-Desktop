@@ -67,6 +67,7 @@ function getConversations(): Array<Record<string, unknown>> {
       id: conversation.id,
       title: conversation.title ?? conversation.name ?? conversation.profileName ?? conversation.e164 ?? 'Unknown',
       type: conversation.type,
+      groupId: conversation.groupId ?? null,
       e164: conversation.e164 ?? null,
       serviceId: conversation.serviceId ?? null,
       isArchived: Boolean(conversation.isArchived),
