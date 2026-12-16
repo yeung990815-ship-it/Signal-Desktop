@@ -34,7 +34,7 @@ function getStatus(): Record<string, unknown> {
   const user = state.user;
   const installer = state.installer as unknown as Record<string, unknown> | undefined;
   const provisioningUrl = installer?.provisioningUrl as
-    | { value?: unknown; loadingState?: unknown }
+    | { value?: unknown; loadingState?: unknown; error?: unknown }
     | undefined;
   const currentBytes = installer?.currentBytes;
   const totalBytes = installer?.totalBytes;
@@ -50,7 +50,14 @@ function getStatus(): Record<string, unknown> {
         ? provisioningUrl.value
         : null,
     provisioningUrlState: provisioningUrl?.loadingState ?? null,
+    provisioningUrlError:
+      typeof provisioningUrl?.error === 'string' ? provisioningUrl.error : null,
+    installerError:
+      typeof installer?.error === 'string' ? installer.error : null,
+    isConfirmingDataDeletion: installer?.isConfirmingDataDeletion === true,
     backupStep: installer?.backupStep ?? null,
+    backupError:
+      typeof installer?.error === 'string' ? installer.error : null,
     backupProgress:
       typeof currentBytes === 'number' && typeof totalBytes === 'number'
         ? { currentBytes, totalBytes }
@@ -176,6 +183,18 @@ async function dispatchRequest(
     const state = window.reduxStore.getState();
     if (state.user?.ourAci) return { alreadyLinked: true };
     await window.reduxActions.installer.startInstaller();
+    return getStatus();
+  }
+  if (method === 'confirmDataDeletion') {
+    const installer = window.reduxStore.getState().installer as unknown as Record<string, unknown>;
+    if (installer.isConfirmingDataDeletion !== true) {
+      throw new Error('Signal is not waiting for data-deletion confirmation.');
+    }
+    await window.reduxActions.installer.continueInstallWithDataDeletion();
+    return getStatus();
+  }
+  if (method === 'cancelLink') {
+    window.reduxActions.installer.cancelInstall();
     return getStatus();
   }
   if (method === 'getConversations') return getConversations();
