@@ -33,6 +33,7 @@ import type { MainSQL } from '../ts/sql/main.main.ts';
 import {
   APPLICATION_OCTET_STREAM,
   MIMETypeToString,
+  isAudio,
   stringToMIMEType,
 } from '../ts/types/MIME.std.ts';
 import * as Errors from '../ts/types/errors.std.ts';
@@ -801,7 +802,11 @@ function handleRangeRequest({
   let contentType = MIMETypeToString(APPLICATION_OCTET_STREAM);
   if (contentTypeParam) {
     const mime = stringToMIMEType(contentTypeParam);
-    if (isImageTypeSupported(mime) || isVideoTypePlayable(mime)) {
+    if (
+      isImageTypeSupported(mime) ||
+      isVideoTypePlayable(mime) ||
+      isAudio(mime)
+    ) {
       contentType = MIMETypeToString(mime);
     }
   }
