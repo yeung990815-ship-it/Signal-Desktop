@@ -4,6 +4,7 @@
 import { ipcRenderer } from 'electron';
 import { NavTab } from './types/Nav.std.ts';
 import { getLocalAttachmentUrl } from './util/getLocalAttachmentUrl.std.ts';
+import { isVoiceMessage } from './util/Attachment.std.ts';
 
 type AgentRequest = Readonly<{
   id: string;
@@ -133,7 +134,9 @@ function serialiseMessage(message: Record<string, unknown>): Record<string, unkn
           height: typeof attachment.height === 'number' ? attachment.height : null,
           duration: typeof attachment.duration === 'number' ? attachment.duration : null,
           caption: typeof attachment.caption === 'string' ? attachment.caption : null,
-          isVoiceMessage: attachment.isVoiceMessage === true,
+          isVoiceMessage: isVoiceMessage(
+            attachment as unknown as Parameters<typeof isVoiceMessage>[0]
+          ),
           attachmentUrl,
         };
       })
