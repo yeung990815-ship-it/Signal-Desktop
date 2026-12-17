@@ -1051,6 +1051,18 @@ function App(): ReactElement {
                               controls
                               preload="metadata"
                             />
+                          ) : isAudio && attachment.attachmentUrl ? (
+                            <div className="message-audio-player">
+                              <audio
+                                className="message-attachment-audio"
+                                src={attachment.attachmentUrl}
+                                controls
+                                preload="metadata"
+                              />
+                              {attachment.isVoiceMessage && (
+                                <small className="message-voice-label">{words.audio}</small>
+                              )}
+                            </div>
                           ) : (
                             <div className="message-file-card">
                               <span className="message-file-kind">
@@ -1074,7 +1086,7 @@ function App(): ReactElement {
                             </div>
                           )}
                           {attachment.caption && <div className="message-attachment-caption">{attachment.caption}</div>}
-                          {attachment.isVoiceMessage && <small className="message-voice-label">{words.audio}</small>}
+                          {attachment.isVoiceMessage && !isAudio && <small className="message-voice-label">{words.audio}</small>}
                         </div>
                       );
                     })}
