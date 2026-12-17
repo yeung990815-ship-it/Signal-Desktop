@@ -93,6 +93,7 @@ jobs:
             'app/next_stop_ashore_agent.main.ts',
             'app/next_stop_ashore_workbench.main.ts',
             'app/NextStopAshoreTranslation.main.ts',
+            'app/attachment_channel.main.ts',
             'ts/nextStopAshoreAgentBridge.preload.ts',
             'ts/next-stop-ashore/workbench.preload.ts',
             'ts/next-stop-ashore/workbench.renderer.tsx',
