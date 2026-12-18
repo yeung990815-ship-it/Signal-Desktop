@@ -40,17 +40,3 @@ jobs:
         env:
           NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
-  speech:
-    name: Independent tool - real Whisper transcription
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout exact source revision
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Install speech runtime
-        run: python -m pip install faster-whisper==1.2.1
-      - name: Synthesize a test recording and run actual local transcription
-        run: python manual-local/real_check.py speech

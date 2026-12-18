@@ -1,8 +1,6 @@
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
 
 import app
 
@@ -27,25 +25,6 @@ class ManualTests(unittest.TestCase):
             p.write_bytes(b"wrong")
             with self.assertRaises(ValueError):
                 app.verify_model(p)
-
-    def test_transcribe_manual_file_and_local_only(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            directory = Path(tmp)
-            audio = directory / "sample.wav"
-            audio.write_bytes(b"synthetic")
-            for f in ("model.bin", "tokenizer.json", "config.json"):
-                (directory / f).touch()
-            def factory(path, **kw):
-                self.assertEqual(Path(path), directory)
-                self.assertEqual(kw, {"device":"cpu", "compute_type":"int8", "local_files_only":True})
-                class Fake:
-                    def transcribe(_fake, path, task):
-                        self.assertEqual(Path(path), audio)
-                        self.assertEqual(task, "transcribe")
-                        return iter([SimpleNamespace(text=" Hello "), SimpleNamespace(text=" world ")]), None
-                return Fake()
-            with patch.dict("os.environ", {}, clear=False):
-                self.assertEqual(app.transcribe_audio(audio, directory, factory=factory), "Hello\nworld")
 
     def test_local_endpoint_restrictions(self):
         with self.assertRaises(ValueError):

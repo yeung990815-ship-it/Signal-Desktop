@@ -1,9 +1,8 @@
-"""Real CPU smoke checks for the standalone manual tool (synthetic inputs only)."""
+"""Real CPU translation checks for the standalone manual tool (synthetic inputs only)."""
 import argparse
 import hashlib
 import os
 from pathlib import Path
-import subprocess
 import tempfile
 import urllib.request
 import zipfile
@@ -59,35 +58,10 @@ def translation():
             engine.close()
 
 
-def speech():
-    from faster_whisper.utils import download_model
-    with tempfile.TemporaryDirectory() as tmp:
-        folder = Path(tmp)
-        model = folder / "whisper-base"
-        # Network is only used for explicit public test-model setup, not speech.
-        download_model("base", output_dir=str(model))
-        audio = folder / "synthetic.wav"
-        env = {**os.environ, "TEST_AUDIO_PATH": str(audio)}
-        command = """
-Add-Type -AssemblyName System.Speech
-$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
-try {
-  $synth.Rate = -1
-  $synth.SetOutputToWaveFile($env:TEST_AUDIO_PATH)
-  $synth.Speak('The blue notebook is on the table.')
-} finally { $synth.Dispose() }
-"""
-        subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command], env=env, check=True, timeout=90)
-        result = app.transcribe_audio(audio, model)
-        print("Synthetic speech transcript:", result)
-        assert "notebook" in result.lower() and "table" in result.lower(), "Expected spoken words missing"
-        print("REAL SPEECH TRANSCRIPTION PASS")
-
-
 if __name__ == "__main__":
     import sys
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["translation", "speech"])
+    parser.add_argument("mode", choices=["translation"])
     args = parser.parse_args()
-    {"translation": translation, "speech": speech}[args.mode]()
+    {"translation": translation}[args.mode]()

@@ -1,4 +1,4 @@
-"""Manual, local-only text translation and audio transcription."""
+"""Manual, local-only text translation."""
 from __future__ import annotations
 
 import hashlib
@@ -126,32 +126,6 @@ class Engine:
             raise
 
 
-def transcribe_audio(audio, model_dir, factory=None):
-    path, directory = Path(audio), Path(model_dir)
-    if not path.is_file():
-        raise ValueError("请选择真实的本地音频文件。")
-    if not directory.is_dir() or any(
-        not (directory / filename).is_file()
-        for filename in ("model.bin", "tokenizer.json", "config.json")
-    ):
-        raise ValueError("请选择完整的本地 Whisper CTranslate2 模型目录。")
-    # Never auto-download a model or upload recording content.
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    os.environ["TRANSFORMERS_OFFLINE"] = "1"
-    if factory is None:
-        try:
-            from faster_whisper import WhisperModel
-        except ImportError as error:
-            raise RuntimeError("尚未安装 faster-whisper，请按说明安装。") from error
-        factory = WhisperModel
-    model = factory(str(directory.resolve()), device="cpu", compute_type="int8", local_files_only=True)
-    segments, _ = model.transcribe(str(path.resolve()), task="transcribe")
-    result = "\n".join(segment.text.strip() for segment in segments if segment.text.strip())
-    if not result:
-        raise RuntimeError("没有识别到清晰语音。")
-    return result
-
-
 def main():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -171,13 +145,13 @@ def main():
     busy = False
 
     ttk.Label(frame, text="本地人工翻译", font=("Microsoft YaHei", 18, "bold")).grid(row=0, columnspan=3, sticky="w")
-    ttk.Label(frame, text="仅处理手动输入的文字和主动选择的音频，不连接聊天账号。").grid(row=1, columnspan=3, sticky="w", pady=(4, 10))
-    paths = [tk.StringVar() for _ in range(3)]
+    ttk.Label(frame, text="仅处理手动输入的文字，不连接聊天账号。").grid(row=1, columnspan=3, sticky="w", pady=(4, 10))
+    paths = [tk.StringVar() for _ in range(2)]
     def choose(index):
-        path = filedialog.askdirectory() if index == 2 else filedialog.askopenfilename()
+        path = filedialog.askopenfilename()
         if path:
             paths[index].set(path)
-    for row, label in enumerate(("llama-server 程序", "TranslateGemma 模型", "Whisper 模型目录"), 2):
+    for row, label in enumerate(("llama-server 程序", "TranslateGemma 模型"), 2):
         index = row - 2
         ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=3)
         ttk.Entry(frame, textvariable=paths[index]).grid(row=row, column=1, sticky="ew", padx=6)
@@ -210,15 +184,6 @@ def main():
         text, lang = original.get("1.0", "end-1c"), direction.get()
         exe, model = paths[0].get(), paths[1].get()
         start(lambda: translate_text(engine.start(exe, model), text, lang), output, "正在本机翻译…")
-    def transcribe():
-        if original.get("1.0", "end-1c").strip() and not messagebox.askyesno(
-            "替换原文", "转写成功后会替换上方原文，是否继续？"
-        ):
-            return
-        audio = filedialog.askopenfilename(title="选择有权处理的本地音频")
-        if audio:
-            directory = paths[2].get()
-            start(lambda: transcribe_audio(audio, directory), original, "正在本机转写…")
     def poll():
         nonlocal busy
         try:
@@ -232,14 +197,13 @@ def main():
             if ok:
                 destination.delete("1.0", "end")
                 destination.insert("1.0", value)
-                status.set("完成。请核对识别及翻译内容后再手动使用。")
+                status.set("完成。请核对翻译内容后再手动使用。")
             else:
                 status.set("处理失败；原文及已有结果均保留。")
                 messagebox.showerror("处理失败", value)
         root.after(100, poll)
     buttons = [
         ttk.Button(bar, text="翻译文字", command=translate),
-        ttk.Button(bar, text="选择音频并转写", command=transcribe),
     ]
     for button in buttons:
         button.pack(side="left", padx=6)
