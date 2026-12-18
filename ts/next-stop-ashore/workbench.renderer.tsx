@@ -55,7 +55,7 @@ type MessageAttachment = {
   duration: number | null;
   caption: string | null;
   isVoiceMessage: boolean;
-  attachmentUrl: string | null;
+  attachmentUrl: null;
 };
 
 type Message = {
@@ -237,8 +237,7 @@ function App(): ReactElement {
         video: '视频',
         audio: '音频',
         file: '文件',
-        attachmentUnavailable: '附件尚未下载或暂时不可用',
-        openAttachment: '打开附件',
+        attachmentUnavailable: '出于数据安全考虑，暂只能查看附件信息',
       }
     : {
         subtitle: 'Cross-language workspace for overseas commerce',
@@ -295,8 +294,7 @@ function App(): ReactElement {
         video: 'Video',
         audio: 'Audio',
         file: 'File',
-        attachmentUnavailable: 'Attachment is not downloaded or is unavailable',
-        openAttachment: 'Open attachment',
+        attachmentUnavailable: 'For data security, only attachment details are available',
       };
 
   const refreshAccounts = useCallback(async () => {
@@ -1013,80 +1011,26 @@ function App(): ReactElement {
                       </div>
                     )}
                     {message.attachments?.map((attachment, index) => {
+                      // Do not load media URLs received from an Agent. Only
+                      // metadata is permitted until scoped access is verified.
                       const contentType = (attachment.contentType || '').toLocaleLowerCase();
-                      // Match the MIME types served inline by Signal's attachment:// handler.
-                      const isImage = [
-                        'image/avif',
-                        'image/bmp',
-                        'image/gif',
-                        'image/jpeg',
-                        'image/webp',
-                        'image/x-xbitmap',
-                        'image/vnd.microsoft.icon',
-                        'image/ico',
-                        'image/icon',
-                        'image/x-icon',
-                        'image/apng',
-                        'image/png',
-                      ].includes(contentType);
-                      const isVideo = ['video/mp4', 'video/ogg', 'video/webm'].includes(contentType);
-                      const isAudio = contentType.startsWith('audio/');
-                      const isImageFile = contentType.startsWith('image/');
-                      const label = attachment.fileName ||
-                        (isImageFile ? words.image : isVideo || contentType.startsWith('video/') ? words.video : isAudio ? words.audio : words.file);
+                      const isAudio = attachment.isVoiceMessage || contentType.startsWith('audio/');
+                      const isImage = contentType.startsWith('image/');
+                      const isVideo = contentType.startsWith('video/');
+                      const kind = isAudio ? words.audio : isImage ? words.image : isVideo ? words.video : words.file;
+                      const label = attachment.fileName || kind;
                       const size = formatAttachmentSize(attachment.size);
                       return (
                         <div className="message-attachment" key={message.id + ':attachment:' + index}>
-                          {isImage && attachment.attachmentUrl ? (
-                            <img
-                              className="message-attachment-image"
-                              src={attachment.attachmentUrl}
-                              alt={label}
-                              loading="lazy"
-                            />
-                          ) : isVideo && attachment.attachmentUrl ? (
-                            <video
-                              className="message-attachment-video"
-                              src={attachment.attachmentUrl}
-                              controls
-                              preload="metadata"
-                            />
-                          ) : isAudio && attachment.attachmentUrl ? (
-                            <div className="message-audio-player">
-                              <audio
-                                className="message-attachment-audio"
-                                src={attachment.attachmentUrl}
-                                controls
-                                preload="metadata"
-                              />
-                              {attachment.isVoiceMessage && (
-                                <small className="message-voice-label">{words.audio}</small>
-                              )}
+                          <div className="message-file-card">
+                            <span className="message-file-kind">{kind}</span>
+                            <div className="message-file-details">
+                              <strong>{label}</strong>
+                              <small>{[size, attachment.contentType].filter(Boolean).join(' · ')}</small>
                             </div>
-                          ) : (
-                            <div className="message-file-card">
-                              <span className="message-file-kind">
-                                {attachment.isVoiceMessage || isAudio ? words.audio : isImageFile ? words.image : isVideo || contentType.startsWith('video/') ? words.video : words.file}
-                              </span>
-                              <div className="message-file-details">
-                                <strong>{label}</strong>
-                                <small>{[size, attachment.contentType].filter(Boolean).join(' · ')}</small>
-                              </div>
-                              {attachment.attachmentUrl ? (
-                                <a
-                                  className="message-file-open"
-                                  href={attachment.attachmentUrl}
-                                  download={attachment.fileName || true}
-                                >
-                                  {words.openAttachment}
-                                </a>
-                              ) : (
-                                <small className="message-file-unavailable">{words.attachmentUnavailable}</small>
-                              )}
-                            </div>
-                          )}
+                            <small className="message-file-unavailable">{words.attachmentUnavailable}</small>
+                          </div>
                           {attachment.caption && <div className="message-attachment-caption">{attachment.caption}</div>}
-                          {attachment.isVoiceMessage && !isAudio && <small className="message-voice-label">{words.audio}</small>}
                         </div>
                       );
                     })}
