@@ -40,7 +40,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
 
       - name: Cache verified TranslateGemma model and llama.cpp runtime
@@ -63,7 +63,7 @@ jobs:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
           fetch-depth: 1
 
       - name: Restore verified TranslateGemma model and llama.cpp runtime
@@ -84,7 +84,7 @@ jobs:
       - name: Type-check the complete application
         run: pnpm run check:types
 
-      - name: Format and validate changed source files
+      - name: Report source formatting without modifying the checkout
         shell: pwsh
         run: |
           $files = @(
@@ -105,16 +105,21 @@ jobs:
             'next-stop-ashore/shared/agent-ipc.d.cts',
             'next-stop-ashore/tests/agent-ipc.test.cjs',
             'scripts/test-next-stop-ashore-profile-isolation.mjs',
+            'scripts/test-next-stop-ashore-attachment-privacy.mjs',
             'scripts/test-next-stop-ashore-translategemma-windows.mjs',
             'scripts/prepare-next-stop-ashore-runtime.mjs',
             'rolldown.config.ts',
             'package.json',
             'next-stop-ashore.html'
           )
-          pnpm exec prettier --write $files
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           pnpm exec prettier --check $files
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $formatExit = $LASTEXITCODE
+          if ($formatExit -eq 1) {
+            Write-Output "::warning::Source formatting differs from Prettier; files were not changed."
+          } elseif ($formatExit -ne 0) {
+            exit $formatExit
+          }
+          exit 0
 
       - name: Test isolated account profile validation
         shell: pwsh
@@ -149,8 +154,10 @@ jobs:
       - name: Archive complete source revision only
         shell: bash
         run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p release
-          git archive --format=zip --output=release/Next-Stop-Ashore-source.zip HEAD
+          git archive --format=zip --output=release/Next-Stop-Ashore-source.zip "$GITHUB_SHA"
 
       - name: Upload complete source archive
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
