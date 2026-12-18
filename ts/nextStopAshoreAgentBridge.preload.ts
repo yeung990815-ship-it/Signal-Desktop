@@ -3,7 +3,6 @@
 
 import { ipcRenderer } from 'electron';
 import { NavTab } from './types/Nav.std.ts';
-import { getLocalAttachmentUrl } from './util/getLocalAttachmentUrl.std.ts';
 import { isVoiceMessage } from './util/Attachment.std.ts';
 
 type AgentRequest = Readonly<{
@@ -110,18 +109,6 @@ function serialiseMessage(message: Record<string, unknown>): Record<string, unkn
   const shouldHideContent = Boolean(message.isErased || message.deletedForEveryone);
   const attachments = !shouldHideContent && Array.isArray(rawAttachments)
     ? rawAttachments.map(attachment => {
-        let attachmentUrl: string | null = null;
-        if (typeof attachment.path === 'string') {
-          try {
-            // Reuse Signal's registered attachment:// protocol. Never expose the
-            // underlying filesystem path to the separate workbench renderer.
-            attachmentUrl = getLocalAttachmentUrl(
-              attachment as Parameters<typeof getLocalAttachmentUrl>[0]
-            );
-          } catch {
-            // A missing or unavailable local attachment remains a metadata-only card.
-          }
-        }
         return {
           contentType:
             typeof attachment.contentType === 'string'
@@ -137,7 +124,9 @@ function serialiseMessage(message: Record<string, unknown>): Record<string, unkn
           isVoiceMessage: isVoiceMessage(
             attachment as unknown as Parameters<typeof isVoiceMessage>[0]
           ),
-          attachmentUrl,
+          // Agent-local attachment URLs may carry decryption keys and paths.
+          // Keep media metadata only until account-scoped access is verified.
+          attachmentUrl: null,
         };
       })
     : [];
