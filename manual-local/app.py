@@ -146,7 +146,14 @@ def main():
 
     ttk.Label(frame, text="本地人工翻译", font=("Microsoft YaHei", 18, "bold")).grid(row=0, columnspan=3, sticky="w")
     ttk.Label(frame, text="仅处理手动输入的文字，不连接聊天账号。").grid(row=1, columnspan=3, sticky="w", pady=(4, 10))
-    paths = [tk.StringVar() for _ in range(2)]
+    remembered = ["", ""]
+    try:
+        saved = (Path(__file__).resolve().parent / "runtime" / "paths.txt").read_text(encoding="utf-8").splitlines()
+        if len(saved) == 2 and all(Path(p).is_file() for p in saved):
+            remembered = saved
+    except (OSError, UnicodeError):
+        pass
+    paths = [tk.StringVar(value=path) for path in remembered]
     def choose(index):
         path = filedialog.askopenfilename()
         if path:

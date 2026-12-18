@@ -1,4 +1,4 @@
-name: Manual local tool - real CPU acceptance
+name: Manual local tool - GUI acceptance and source delivery
 
 on:
   push:
@@ -21,7 +21,7 @@ env:
 
 jobs:
   translation:
-    name: Independent tool - real TranslateGemma 4B
+    name: Independent tool - Windows GUI and source delivery
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -35,8 +35,24 @@ jobs:
         with:
           path: ${{ runner.temp }}/next-stop-ashore-translategemma
           key: next-stop-ashore-translategemma-b13075-7f7357c14abd9da4eb200b38b05da502cd6e10d7e1d403fbc9f78c19f3209b72
-      - name: Run standalone app's actual translation engine
-        run: python manual-local/real_check.py translation
+      - name: Exercise Windows GUI with real local translation
+        run: python manual-local/gui_check.py
         env:
           NEXT_STOP_ASHORE_MODEL_CACHE: ${{ runner.temp }}/next-stop-ashore-translategemma
 
+      - name: Create source ZIP and SHA256
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          git archive --format=zip --prefix=Next-Stop-Ashore-Text/ --output=release/Next-Stop-Ashore-Text-source.zip "${{ github.sha }}:manual-local"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash release/Next-Stop-Ashore-Text-source.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  Next-Stop-Ashore-Text-source.zip" | Set-Content -Encoding ascii release/Next-Stop-Ashore-Text-source.zip.sha256
+
+      - name: Upload validated source package
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: next-stop-ashore-text-source-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
