@@ -126,6 +126,9 @@ jobs:
           pnpm run test-node -- --grep 'parseContentRangeHeader'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Test attachment privacy regression with synthetic data
+        run: node scripts/test-next-stop-ashore-attachment-privacy.mjs
+
       - name: Test authenticated local Agent IPC
         run: pnpm run test:agent-ipc
 
