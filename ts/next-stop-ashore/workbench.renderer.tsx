@@ -144,6 +144,18 @@ function App(): ReactElement {
   const messageRequestVersion = useRef(0);
   const refreshMessagesRef = useRef<() => Promise<void>>(async () => undefined);
   const [draft, setDraft] = useState('');
+  const [sendPreview, setSendPreview] = useState<{
+    accountId: string;
+    conversationId: string;
+    accountLabel: string;
+    recipientLabel: string;
+    originalText: string;
+    outgoingText: string;
+  } | null>(null);
+  const sendOperation = useRef(false);
+  const draftRef = useRef('');
+  draftRef.current = draft;
+  const sendScopeRef = useRef('');
   const [accountName, setAccountName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -180,6 +192,12 @@ function App(): ReactElement {
   useEffect(() => {
     setLoadingOlderMessages(false);
   }, [selectedAccountId, selectedConversationId]);
+  sendScopeRef.current = !showAllAccounts && selectedAccount?.linked && selectedConversationId
+    ? selectedAccount.id + ':' + selectedConversationId
+    : '';
+  useEffect(() => {
+    setSendPreview(null);
+  }, [selectedAccountId, selectedConversationId, showAllAccounts, draft]);
 
   const words = language === 'zh'
     ? {
@@ -217,7 +235,13 @@ function App(): ReactElement {
         messages: '消息',
         selectConversation: '选择一个会话开始沟通',
         inputPlaceholder: '输入中文或英文消息',
-        send: '翻译并发送',
+        send: '预览待发送内容',
+        confirmSend: '确认发送',
+        cancelSend: '取消预览',
+        sendFrom: '发送账号',
+        sendTo: '接收会话',
+        sendChanged: '账号、会话或原文已改变，请重新预览。',
+        sendUncertain: '发送结果未确认，请先检查会话是否已有该消息，不要直接重试。',
         translating: '正在本地翻译…',
         empty: '暂无会话',
         noMessages: '还没有消息',
@@ -274,7 +298,13 @@ function App(): ReactElement {
         messages: 'Messages',
         selectConversation: 'Select a conversation',
         inputPlaceholder: 'Type a Chinese or English message',
-        send: 'Translate and send',
+        send: 'Preview message',
+        confirmSend: 'Confirm send',
+        cancelSend: 'Cancel preview',
+        sendFrom: 'Sending account',
+        sendTo: 'Recipient conversation',
+        sendChanged: 'Account, conversation or draft changed. Preview again.',
+        sendUncertain: 'Sending result is uncertain. Check the conversation before retrying.',
         translating: 'Translating locally…',
         empty: 'No conversations',
         noMessages: 'No messages yet',
@@ -548,37 +578,73 @@ function App(): ReactElement {
     }
   };
 
-  const send = async () => {
-    if (!selectedAccount || !selectedConversationId || !draft.trim()) return;
+  const prepareSend = async () => {
+    if (busy || sendOperation.current || !selectedAccount?.linked || !selectedConversationId || !draft.trim() || showAllAccounts) return;
+    const target = conversations.find(item => item.id === selectedConversationId && item.accountId === selectedAccount.id);
+    if (!target || target.isBlocked) return;
+    const accountId = selectedAccount.id;
+    const conversationId = selectedConversationId;
+    const key = accountId + ':' + conversationId;
     const originalText = draft.trim();
+    sendOperation.current = true;
+    setSendPreview(null);
     setBusy(true);
     setError('');
     try {
-      let outgoingText = originalText;
-      if (isChinese(originalText)) {
-        outgoingText = await window.nextStopAshore.translate(
-          selectedAccount.id,
-          originalText,
-          'outgoing-' + Date.now(),
-          'outgoing'
-        );
+      const outgoingText = isChinese(originalText)
+        ? await window.nextStopAshore.translate(accountId, originalText, 'outgoing-' + Date.now(), 'outgoing')
+        : originalText;
+      if (sendScopeRef.current !== key || draftRef.current.trim() !== originalText) {
+        setError(words.sendChanged);
+        return;
       }
-      await window.nextStopAshore.request(
-        selectedAccount.id,
-        'sendMessage',
-        {
-          conversationId: selectedConversationId,
-          originalText,
-          translatedText: outgoingText,
-          translationVerified: true,
-          translationModel: 'translategemma-4b',
-        }
-      );
-      setDraft('');
-      await refreshMessages();
+      if (!outgoingText.trim()) throw new Error(words.error);
+      setSendPreview({
+        accountId,
+        conversationId,
+        accountLabel: [selectedAccount.name, selectedAccount.number].filter(Boolean).join(' · '),
+        recipientLabel: [target.title, target.e164].filter(Boolean).join(' · '),
+        originalText,
+        outgoingText,
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
+      sendOperation.current = false;
+      setBusy(false);
+    }
+  };
+
+  const confirmSend = async () => {
+    if (busy || sendOperation.current || !sendPreview) return;
+    const preview = sendPreview;
+    const key = preview.accountId + ':' + preview.conversationId;
+    const target = conversations.find(item => item.id === preview.conversationId && item.accountId === preview.accountId);
+    if (sendScopeRef.current !== key || draftRef.current.trim() !== preview.originalText || !target || target.isBlocked) {
+      setSendPreview(null);
+      setError(words.sendChanged);
+      return;
+    }
+    sendOperation.current = true;
+    setSendPreview(null);
+    setBusy(true);
+    setError('');
+    try {
+      await window.nextStopAshore.request(preview.accountId, 'sendMessage', {
+        conversationId: preview.conversationId,
+        originalText: preview.originalText,
+        translatedText: preview.outgoingText,
+        translationVerified: true,
+        translationModel: 'translategemma-4b',
+      });
+      if (sendScopeRef.current === key && draftRef.current.trim() === preview.originalText) {
+        setDraft('');
+        await refreshMessages();
+      }
+    } catch {
+      setError(words.sendUncertain);
+    } finally {
+      sendOperation.current = false;
       setBusy(false);
     }
   };
@@ -1040,20 +1106,26 @@ function App(): ReactElement {
               );
             })}
           </div>
+          {sendPreview && (
+            <div className="message-bubble" role="region" aria-label={words.send}>
+              <div><strong>{words.sendFrom}:</strong> {sendPreview.accountLabel}</div>
+              <div><strong>{words.sendTo}:</strong> {sendPreview.recipientLabel}</div>
+              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '160px', overflowY: 'auto' }}>
+                <small>{words.translated}</small>
+                <div>{sendPreview.outgoingText}</div>
+              </div>
+              <button className="primary-button" onClick={() => void confirmSend()} disabled={busy}>{words.confirmSend}</button>
+              <button onClick={() => setSendPreview(null)} disabled={busy}>{words.cancelSend}</button>
+            </div>
+          )}
           <div className="composer">
             <textarea
               value={draft}
               onChange={event => setDraft(event.target.value)}
-              onKeyDown={event => {
-                if (event.key === 'Enter' && !event.shiftKey) {
-                  event.preventDefault();
-                  void send();
-                }
-              }}
               placeholder={words.inputPlaceholder}
               disabled={!selectedAccount?.linked || !selectedConversationId || busy}
             />
-            <button className="primary-button" onClick={() => void send()} disabled={!draft.trim() || busy || !selectedConversationId}>
+            <button className="primary-button" onClick={() => void prepareSend()} disabled={!draft.trim() || busy || !selectedAccount?.linked || !selectedConversationId || showAllAccounts}>
               {busy ? words.translating : words.send}
             </button>
           </div>
